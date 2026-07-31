@@ -415,6 +415,48 @@ def test_update_csv_idempotent_second_run(
     assert len(pd.read_csv(path)) == 5
 
 
+def test_new_observations_from_dataframe(client: WorldBankCommodities) -> None:
+    """Only rows missing from the given DataFrame are returned."""
+    full = client.get_prices("monthly")
+    # Pretend we only have Brent's first month.
+    have = full[
+        (full["commodity"] == "Crude oil, Brent")
+        & (full["date"] == pd.Timestamp("1960-01-01"))
+    ]
+    missing = client.new_observations(have, freq="monthly")
+    assert len(missing) == 4  # 2 more Brent + 2 gas
+    assert (missing["date"] != pd.Timestamp("1960-01-01")).any()
+
+
+def test_new_observations_from_csv_path(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A long CSV path is accepted as the 'already extracted' source."""
+    path = tmp_path / "have.csv"
+    client.get_prices("monthly").iloc[:1].to_csv(path, index=False)
+    missing = client.new_observations(path, freq="monthly")
+    assert len(missing) == 4
+
+
+def test_new_observations_up_to_date_is_empty(client: WorldBankCommodities) -> None:
+    """When nothing is missing, an empty frame is returned."""
+    full = client.get_prices("monthly")
+    assert client.new_observations(full, freq="monthly").empty
+
+
+def test_new_observations_excludes_revisions_when_disabled(
+    client: WorldBankCommodities,
+) -> None:
+    """With include_revisions=False a changed price is not returned."""
+    full = client.get_prices("monthly")
+    stale = full.copy()
+    stale.loc[stale.index[0], "price"] = 99999.0  # pretend we stored a revision
+    missing = client.new_observations(stale, freq="monthly", include_revisions=False)
+    assert missing.empty
+    # But it *is* surfaced when revisions are included.
+    assert not client.new_observations(stale, freq="monthly").empty
+
+
 def test_update_csv_overwrites_revision(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:

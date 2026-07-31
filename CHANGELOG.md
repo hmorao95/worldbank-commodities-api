@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `new_observations()` — file-free incremental helper: given an already-extracted
+  long DataFrame (or long-CSV path), returns only the rows you are missing
+  (newer dates and never-seen commodities), with an `include_revisions` toggle.
+  It is now the shared building block behind `update_csv()`.
+
 ## [0.1.0] - 2026-07-31
 
 ### Added

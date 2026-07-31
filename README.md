@@ -121,6 +121,22 @@ print(f"added {len(new_rows)} observations")
 This works on the tidy long format (`[date, commodity, price, unit]`); wide CSVs
 are not supported for incremental merging.
 
+### Just the delta, in memory
+
+If you keep your data somewhere other than a CSV, `new_observations()` is the
+file-free building block: give it what you already have (a long DataFrame **or**
+a long-CSV path) and it returns only the rows you are missing — newer dates for
+commodities you track, plus every row of commodities you have never extracted.
+
+```python
+have = my_store.load()  # any long DataFrame with [date, commodity, price]
+missing = wb.new_observations(have, freq="monthly")
+my_store.append(missing)
+
+# Strictly-new rows only (ignore World Bank back-revisions):
+missing = wb.new_observations(have, freq="monthly", include_revisions=False)
+```
+
 ## Coverage
 
 71 monthly series back to **1960**, updated monthly. Groups include:

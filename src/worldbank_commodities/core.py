@@ -493,22 +493,62 @@ class WorldBankCommodities:
     # Columns that uniquely identify a single observation.
     _KEY_COLUMNS: ClassVar[list[str]] = ["commodity", "date"]
 
+    @staticmethod
+    def _coerce_long(existing: pd.DataFrame | str | Path) -> pd.DataFrame:
+        """Normalise an "already extracted" source into a long DataFrame.
+
+        Args:
+            existing: Either an in-memory long DataFrame or a path to a
+                long-format CSV previously produced by this wrapper.
+
+        Returns:
+            A copy with a datetime ``date`` column and the required key/price
+            columns present.
+
+        Raises:
+            ValueError: If the source lacks the expected long-format columns.
+        """
+        required = {*WorldBankCommodities._KEY_COLUMNS, "price"}
+        if isinstance(existing, (str, Path)):
+            frame = pd.read_csv(existing)
+            source = str(existing)
+        else:
+            frame = existing.copy()
+            source = "the provided DataFrame"
+
+        if not required.issubset(frame.columns):
+            msg = (
+                f"{source} is not a long-format extract (expected columns "
+                f"{sorted(required)})."
+            )
+            raise ValueError(msg)
+
+        frame["date"] = pd.to_datetime(frame["date"])
+        return frame
+
     @classmethod
-    def _select_new(cls, fresh: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFrame:
-        """Return the rows of ``fresh`` that are new *or* revised vs ``existing``.
+    def _select_new(
+        cls,
+        fresh: pd.DataFrame,
+        existing: pd.DataFrame,
+        *,
+        include_revisions: bool = True,
+    ) -> pd.DataFrame:
+        """Return the rows of ``fresh`` that are new (or revised) vs ``existing``.
 
         A fresh row is selected when its ``(commodity, date)`` key is absent
-        from ``existing`` (a brand-new observation or commodity) **or** when the
-        key is present but the ``price`` differs (the World Bank revised a
-        previously published value). This makes the incremental update pick up
-        both new months and back-revisions of recent ones.
+        from ``existing`` — a brand-new observation, or a commodity that was
+        never extracted before. When ``include_revisions`` is true, rows whose
+        key exists but whose ``price`` differs (a World Bank back-revision) are
+        also selected.
 
         Args:
             fresh: A freshly fetched long DataFrame (``[date, commodity, ...]``).
             existing: The previously saved long DataFrame.
+            include_revisions: Also select rows whose stored price changed.
 
         Returns:
-            The subset of ``fresh`` to upsert, in ``fresh``'s column order.
+            The subset of ``fresh`` to add/upsert, in ``fresh``'s column order.
         """
         if existing.empty:
             return fresh
@@ -518,13 +558,55 @@ class WorldBankCommodities:
             columns={"price": "_prev_price"}
         )
         merged = fresh.merge(prior, on=cls._KEY_COLUMNS, how="left")
-        # New if the key was never stored; revised if the stored price differs.
-        is_new = merged["_prev_price"].isna()
-        is_revised = merged["_prev_price"].notna() & (
-            merged["price"] != merged["_prev_price"]
+        # New if the key was never stored.
+        selected = merged["_prev_price"].isna()
+        if include_revisions:
+            # Revised if the stored price differs from the fresh one.
+            selected |= merged["_prev_price"].notna() & (
+                merged["price"] != merged["_prev_price"]
+            )
+        return fresh[selected.to_numpy()].reset_index(drop=True)
+
+    def new_observations(
+        self,
+        existing: pd.DataFrame | str | Path,
+        freq: str = "monthly",
+        commodities: Iterable[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        *,
+        include_revisions: bool = True,
+    ) -> pd.DataFrame:
+        """Fetch only the observations missing from an already-extracted set.
+
+        Given what you have already pulled (a long DataFrame or a long CSV
+        path), this fetches the latest data and returns **only** the rows you do
+        not yet have: newer dates for commodities you already track and every
+        row of commodities you have never extracted. With ``include_revisions``
+        (the default) it also returns rows the World Bank has since revised.
+
+        This is the file-free building block behind :meth:`update_csv`; use it
+        when you want the delta in memory to append to your own store.
+
+        Args:
+            existing: Prior extract — a long DataFrame or a path to a long CSV.
+            freq: ``"monthly"``, ``"annual"`` or ``"annual_real"``.
+            commodities: Optional commodity filter (see :meth:`get_prices`).
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound.
+            include_revisions: Also include values the World Bank has revised.
+
+        Returns:
+            A long DataFrame of just the missing (and optionally revised) rows,
+            empty if ``existing`` is already up to date.
+        """
+        existing_long = self._coerce_long(existing)
+        fresh = self.get_prices(
+            freq=freq, commodities=commodities, start=start, end=end, wide=False
         )
-        mask = (is_new | is_revised).to_numpy()
-        return fresh[mask].reset_index(drop=True)
+        return self._select_new(
+            fresh, existing_long, include_revisions=include_revisions
+        )
 
     def update_csv(
         self,
@@ -573,16 +655,7 @@ class WorldBankCommodities:
             return fresh
 
         # Load prior history and guard against a wrong-shaped (e.g. wide) file.
-        existing = pd.read_csv(path)
-        required = {*self._KEY_COLUMNS, "price"}
-        if not required.issubset(existing.columns):
-            msg = (
-                f"{path} is not a long-format extract (expected columns "
-                f"{sorted(required)}); update_csv only supports long CSVs."
-            )
-            raise ValueError(msg)
-        existing["date"] = pd.to_datetime(existing["date"])
-
+        existing = self._coerce_long(path)
         changed = self._select_new(fresh, existing)
         if changed.empty:
             return changed  # already up to date; leave the file untouched
