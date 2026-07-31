@@ -69,6 +69,10 @@ wb.get_prices(freq="annual_real")  # real
 
 # One-liner to CSV
 wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=True)
+
+# Incremental update: only append observations newer than what's already saved.
+# First run writes the full history; later runs just tack on the new month(s).
+wb.update_csv("commodities_monthly.csv", freq="monthly")
 ```
 
 Commodity matching is **case-insensitive substring**, so `commodities=["crude oil"]`
@@ -86,7 +90,29 @@ python worldbank_commodities.py --freq monthly --out prices.csv
 # Filtered + wide
 python worldbank_commodities.py --freq monthly \
     --commodity "Crude oil, Brent" --start 2010-01 --wide --out brent.csv
+
+# Incremental: append only new observations to an existing long CSV
+python worldbank_commodities.py --freq monthly --update --out commodities_monthly.csv
 ```
+
+## Incremental updates
+
+`update_csv()` (CLI: `--update`) keeps a long-format CSV current without
+re-downloading history into a fresh file each time:
+
+- **First run** (file missing) writes the full extract.
+- **Later runs** read what's already saved, compare against the latest data, and
+  append **only** rows that are newer than the stored history — both newer dates
+  for existing commodities *and* commodities that weren't extracted before.
+- If nothing is new, the file is left untouched and an empty frame is returned.
+
+```python
+new_rows = wb.update_csv("commodities_monthly.csv", freq="monthly")
+print(f"added {len(new_rows)} observations")
+```
+
+This works on the tidy long format (`[date, commodity, price, unit]`); wide CSVs
+are not supported for incremental merging.
 
 ## Coverage
 
@@ -112,6 +138,12 @@ uv sync                     # create .venv and install deps (incl. dev)
 uv run ruff check .         # lint
 uv run ruff format .        # format
 uv run worldbank-commodities --list   # run the CLI entry point
+```
+
+Run the tests (network-mocked, no downloads):
+
+```bash
+uv run pytest
 ```
 
 [pre-commit](https://pre-commit.com/) runs ruff (and basic hygiene checks) on

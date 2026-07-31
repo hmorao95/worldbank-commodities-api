@@ -1,9 +1,4 @@
-"""
-worldbank_commodities.py
-========================
-
-A small, dependency-light wrapper around the **World Bank "Pink Sheet"**
-(Commodity Markets) price data.
+"""Wrapper around the World Bank "Pink Sheet" (Commodity Markets) price data.
 
 The World Bank publishes monthly and annual commodity price series (crude oil,
 natural gas, coal, metals, agricultural products, fertilizers, precious metals,
@@ -19,31 +14,20 @@ This module:
 Data source (public, no API key):
     https://www.worldbank.org/en/research/commodity-markets
 
-Quick start
------------
-    from worldbank_commodities import WorldBankCommodities
+Example:
+    >>> from worldbank_commodities import WorldBankCommodities
+    >>> wb = WorldBankCommodities()
+    >>> wb.list_commodities()                       # names + units
+    >>> wb.get_prices(freq="monthly")               # tidy long DataFrame
+    >>> wb.get_prices(                              # wide, filtered
+    ...     freq="monthly",
+    ...     commodities=["Crude oil, Brent", "Natural gas, Europe"],
+    ...     start="2000-01",
+    ...     wide=True,
+    ... )
+    >>> wb.to_csv("commodities_monthly.csv", freq="monthly")
 
-    wb = WorldBankCommodities()
-
-    # List available commodities
-    print(wb.list_commodities())
-
-    # Tidy long DataFrame of monthly prices
-    df = wb.get_prices(freq="monthly")
-
-    # Just crude oil + natural gas since 2000, wide format
-    oil = wb.get_prices(
-        freq="monthly",
-        commodities=["Crude oil, Brent", "Natural gas, Europe"],
-        start="2000-01",
-        wide=True,
-    )
-
-    # Save to CSV
-    wb.to_csv("commodities_monthly.csv", freq="monthly")
-
-CLI
----
+Command line:
     python worldbank_commodities.py --list
     python worldbank_commodities.py --freq monthly --out prices.csv
     python worldbank_commodities.py --freq monthly --commodity "Crude oil, Brent" \
@@ -65,19 +49,33 @@ import requests
 
 __all__ = ["WorldBankCommodities", "Commodity"]
 
+# Official Commodity Markets page; we scrape it for the current workbook links
+# rather than hardcoding URLs, because the World Bank rotates the hash monthly.
 _LANDING_PAGE = "https://www.worldbank.org/en/research/commodity-markets"
+
+# Matches the absolute .xlsx links to the Pink Sheet workbooks on that page.
 _XLSX_RE = re.compile(r"https://thedocs\.worldbank\.org[^\"'<> ]+\.xlsx")
+
+# Some World Bank endpoints reject requests without a browser-like User-Agent.
 _USER_AGENT = (
     "Mozilla/5.0 (compatible; worldbank-commodities-wrapper/1.0; "
     "+https://www.worldbank.org/en/research/commodity-markets)"
 )
-# Characters the World Bank uses for "not available" that must become NaN.
+
+# Tokens the World Bank uses for "not available" that must become NaN. The
+# ellipsis appears both as the proper unicode char and as a mojibake byte
+# depending on how the workbook was encoded.
 _NA_TOKENS = {"", "..", "...", "…", "�", "n/a", "na", "-"}
 
 
 @dataclass(frozen=True)
 class Commodity:
-    """Metadata for a single commodity series."""
+    """Metadata for a single commodity series.
+
+    Attributes:
+        name: Human-readable series name, e.g. ``"Crude oil, Brent"``.
+        unit: Unit of quotation without parentheses, e.g. ``"$/bbl"``.
+    """
 
     name: str
     unit: str
@@ -89,21 +87,19 @@ class Commodity:
 class WorldBankCommodities:
     """Client for World Bank Pink Sheet commodity price data.
 
-    Parameters
-    ----------
-    cache_dir:
-        Directory used to cache the downloaded Excel workbooks. Defaults to
-        ``~/.cache/worldbank_commodities``. Pass ``None`` to disable caching.
-    cache_ttl_hours:
-        How long a cached workbook is considered fresh. The Pink Sheet updates
-        monthly, so 24 h is a sensible default.
-    timeout:
-        Per-request timeout in seconds.
-    session:
-        Optional pre-configured ``requests.Session`` (e.g. behind a proxy).
+    Args:
+        cache_dir: Directory used to cache the downloaded Excel workbooks.
+            Defaults to ``~/.cache/worldbank_commodities``. Pass ``None`` to
+            disable on-disk caching entirely.
+        cache_ttl_hours: How long a cached workbook is considered fresh. The
+            Pink Sheet updates monthly, so 24 h is a sensible default.
+        timeout: Per-request timeout in seconds.
+        session: Optional pre-configured :class:`requests.Session` (e.g. one
+            already set up to go through a corporate proxy).
     """
 
-    # Sheet names differ between the monthly and annual workbooks.
+    # Sheet names differ between the monthly and annual workbooks, so map each
+    # supported frequency to the exact worksheet that holds its price table.
     _SHEETS = {
         "monthly": "Monthly Prices",
         "annual": "Annual Prices (Nominal)",
@@ -117,16 +113,20 @@ class WorldBankCommodities:
         timeout: float = 60.0,
         session: requests.Session | None = None,
     ) -> None:
+        # Default the cache to a per-user directory; an explicit ``None`` keeps
+        # caching off (handy for tests and one-off scripts).
         if cache_dir is None:
             cache_dir = Path.home() / ".cache" / "worldbank_commodities"
         self.cache_dir = Path(cache_dir) if cache_dir else None
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
+
         self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
         self.session = session or requests.Session()
         self.session.headers.setdefault("User-Agent", _USER_AGENT)
 
+        # In-memory memoisation so repeated calls in one process are free.
         self._url_cache: dict[str, str] = {}
         self._frame_cache: dict[str, pd.DataFrame] = {}
         self._meta_cache: dict[str, list[Commodity]] = {}
@@ -137,8 +137,18 @@ class WorldBankCommodities:
     def discover_urls(self, force: bool = False) -> dict[str, str]:
         """Scrape the landing page for the current Monthly/Annual xlsx URLs.
 
-        Returns a dict like ``{"monthly": <url>, "annual": <url>}``.
+        Args:
+            force: Re-scrape even if URLs were already discovered this session.
+
+        Returns:
+            Mapping like ``{"monthly": <url>, "annual": <url>}``. Either key may
+            be absent if the page only exposes one of the workbooks.
+
+        Raises:
+            RuntimeError: If no Pink Sheet ``.xlsx`` links are found, which
+                usually means the page layout changed.
         """
+        # Serve the memoised result unless the caller explicitly forces a fetch.
         if self._url_cache and not force:
             return self._url_cache
 
@@ -146,6 +156,7 @@ class WorldBankCommodities:
         resp.raise_for_status()
         found = set(_XLSX_RE.findall(resp.text))
 
+        # Bucket each discovered link by frequency using its filename.
         urls: dict[str, str] = {}
         for url in found:
             low = url.lower()
@@ -162,7 +173,19 @@ class WorldBankCommodities:
         return urls
 
     def _resolve_url(self, freq: str) -> str:
+        """Return the workbook URL backing a given frequency.
+
+        Args:
+            freq: One of the keys in :attr:`_SHEETS`.
+
+        Returns:
+            The download URL for the monthly or annual workbook.
+
+        Raises:
+            RuntimeError: If the required workbook URL was not discovered.
+        """
         urls = self.discover_urls()
+        # Both annual variants (nominal/real) live in the same annual workbook.
         key = "annual" if freq.startswith("annual") else "monthly"
         if key not in urls:
             raise RuntimeError(f"No {key!r} workbook URL discovered ({urls}).")
@@ -172,13 +195,24 @@ class WorldBankCommodities:
     # Download + cache
     # ------------------------------------------------------------------ #
     def _download_workbook(self, freq: str) -> bytes:
+        """Fetch the raw ``.xlsx`` bytes for a frequency, using the disk cache.
+
+        Args:
+            freq: One of the keys in :attr:`_SHEETS`.
+
+        Returns:
+            The workbook file contents as bytes.
+        """
         key = "annual" if freq.startswith("annual") else "monthly"
         cache_file = self.cache_dir / f"CMO-{key}.xlsx" if self.cache_dir else None
+
+        # Return the cached copy while it is still within its TTL.
         if cache_file and cache_file.exists():
             age = time.time() - cache_file.stat().st_mtime
             if age < self.cache_ttl_seconds:
                 return cache_file.read_bytes()
 
+        # Cache miss (or stale): download fresh and persist for next time.
         url = self._resolve_url(freq)
         resp = self.session.get(url, timeout=self.timeout)
         resp.raise_for_status()
@@ -192,14 +226,28 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     @staticmethod
     def _find_header_rows(raw: pd.DataFrame) -> tuple[int, int, int]:
-        """Locate (names_row, units_row, first_data_row) in a Pink Sheet.
+        """Locate the header rows in a raw Pink Sheet worksheet.
 
-        The units row is the row whose non-empty cells are mostly of the form
-        ``($/bbl)``, ``($/mt)`` etc. Commodity names sit one row above it, and
-        data begins on the first row below it.
+        The workbooks have a few title/description rows of varying height, so
+        header positions are not fixed. We anchor on the *units* row, whose
+        cells look like ``($/bbl)`` or ``($/mt)``; commodity names sit directly
+        above it and the data begins directly below.
+
+        Args:
+            raw: The worksheet read with ``header=None`` (positional indexing).
+
+        Returns:
+            A ``(names_row, units_row, first_data_row)`` triple of 0-based row
+            indices.
+
+        Raises:
+            RuntimeError: If no plausible units row can be located.
         """
+        # A cell is a "unit" if it is entirely wrapped in parentheses.
         unit_re = re.compile(r"^\s*\(.*\)\s*$")
         best_row, best_score = None, 0
+        # Only the first handful of rows can be headers; scan those and pick the
+        # row with the most parenthesised cells as the units row.
         for i in range(min(15, len(raw))):
             cells = [str(c) for c in raw.iloc[i, 1:] if pd.notna(c)]
             if not cells:
@@ -213,22 +261,44 @@ class WorldBankCommodities:
 
     @staticmethod
     def _parse_period(series: pd.Series, freq: str) -> pd.Series:
-        """Convert the first column labels into Timestamps (period start)."""
+        """Convert the first-column period labels into Timestamps.
+
+        Args:
+            series: The raw first column of the data block.
+            freq: ``"monthly"`` parses ``"1960M01"``-style labels; anything else
+                is treated as annual and parses a bare four-digit year.
+
+        Returns:
+            A Series of period-start Timestamps; unparseable labels become
+            ``NaT``.
+        """
         s = series.astype(str).str.strip()
         if freq == "monthly":
-            # e.g. "1960M01"
+            # Monthly labels look like "1960M01" -> "1960-01".
             dt = pd.to_datetime(
                 s.str.replace(r"M", "-", regex=True), format="%Y-%m", errors="coerce"
             )
         else:
-            # Annual: a bare year like "1960"
+            # Annual labels are a bare year such as "1960"; grab the digits.
             dt = pd.to_datetime(
                 s.str.extract(r"(\d{4})")[0], format="%Y", errors="coerce"
             )
         return dt
 
     def _load(self, freq: str) -> tuple[pd.DataFrame, list[Commodity]]:
-        """Return (long_dataframe, commodity_metadata) for a frequency."""
+        """Download, parse and memoise the price table for a frequency.
+
+        Args:
+            freq: One of the keys in :attr:`_SHEETS`.
+
+        Returns:
+            A ``(long_dataframe, commodity_metadata)`` tuple. The long frame has
+            columns ``[date, commodity, price, unit]``.
+
+        Raises:
+            ValueError: If ``freq`` is not a supported frequency.
+        """
+        # Fast path: already parsed this frequency in the current process.
         if freq in self._frame_cache:
             return self._frame_cache[freq], self._meta_cache[freq]
 
@@ -238,6 +308,7 @@ class WorldBankCommodities:
                 f"Unknown freq {freq!r}. Choose from {sorted(self._SHEETS)}."
             )
 
+        # Read the whole sheet positionally; the header layout is handled below.
         content = self._download_workbook(freq)
         raw = pd.read_excel(io.BytesIO(content), sheet_name=sheet, header=None)
 
@@ -245,7 +316,8 @@ class WorldBankCommodities:
         names = raw.iloc[names_row]
         units = raw.iloc[units_row]
 
-        # Build commodity metadata for every data column (col 0 = period).
+        # Walk the columns (col 0 is the period label) and record the name/unit
+        # for every column that actually carries a commodity name.
         commodities: list[Commodity] = []
         col_names: list[str] = []
         for col in range(1, raw.shape[1]):
@@ -258,19 +330,22 @@ class WorldBankCommodities:
             commodities.append(Commodity(name=name, unit=unit))
             col_names.append(name)
 
+        # Slice the data block and turn the first column into real dates.
         data = raw.iloc[data_row:].copy()
         period = self._parse_period(data.iloc[:, 0], freq)
 
-        # Keep only the value columns we captured, coerce to numeric.
+        # Keep only the value columns we captured above and coerce them numeric.
         value_cols = [c for c in range(1, raw.shape[1]) if pd.notna(names.iloc[c])]
         values = data.iloc[:, value_cols].copy()
         values.columns = col_names
         values = values.apply(_to_numeric)
 
+        # Wide, date-indexed view; drop rows whose period failed to parse.
         wide = values.set_axis(period, axis=0)
         wide.index.name = "date"
         wide = wide[wide.index.notna()]
 
+        # Melt to tidy long form and attach the unit for each commodity.
         long = (
             wide.reset_index()
             .melt(id_vars="date", var_name="commodity", value_name="price")
@@ -281,6 +356,7 @@ class WorldBankCommodities:
         units_map = {c.name: c.unit for c in commodities}
         long["unit"] = long["commodity"].map(units_map)
 
+        # Memoise both the frame and the metadata for subsequent calls.
         self._frame_cache[freq] = long
         self._meta_cache[freq] = commodities
         return long, commodities
@@ -289,7 +365,15 @@ class WorldBankCommodities:
     # Public API
     # ------------------------------------------------------------------ #
     def list_commodities(self, freq: str = "monthly") -> pd.DataFrame:
-        """Return a DataFrame of available commodities and their units."""
+        """List the available commodities and their units.
+
+        Args:
+            freq: Which workbook to describe (``"monthly"``, ``"annual"`` or
+                ``"annual_real"``).
+
+        Returns:
+            A DataFrame with ``commodity`` and ``unit`` columns.
+        """
         _, meta = self._load(freq)
         return pd.DataFrame([{"commodity": c.name, "unit": c.unit} for c in meta])
 
@@ -301,27 +385,31 @@ class WorldBankCommodities:
         end: str | None = None,
         wide: bool = False,
     ) -> pd.DataFrame:
-        """Fetch commodity prices.
+        """Fetch commodity prices, optionally filtered by name and date.
 
-        Parameters
-        ----------
-        freq:
-            ``"monthly"``, ``"annual"`` (nominal), or ``"annual_real"``.
-        commodities:
-            Iterable of commodity names (see :meth:`list_commodities`). Matching
-            is case-insensitive and substring-based, so ``"crude oil"`` returns
-            all crude-oil series. ``None`` returns every commodity.
-        start, end:
-            Inclusive date bounds. Accept anything ``pandas`` understands,
-            e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``.
-        wide:
-            If ``True`` return a wide table (one column per commodity, indexed
-            by date). Otherwise return a tidy long table with columns
-            ``[date, commodity, price, unit]``.
+        Args:
+            freq: ``"monthly"``, ``"annual"`` (nominal) or ``"annual_real"``.
+            commodities: Iterable of commodity names (see
+                :meth:`list_commodities`). Matching is case-insensitive and
+                substring-based, so ``"crude oil"`` returns all crude-oil
+                series. ``None`` returns every commodity.
+            start: Inclusive lower date bound, anything ``pandas`` understands
+                (e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``).
+            end: Inclusive upper date bound, same accepted formats as ``start``.
+            wide: If ``True`` return a wide table (one column per commodity,
+                indexed by date). Otherwise return a tidy long table with
+                columns ``[date, commodity, price, unit]``.
+
+        Returns:
+            The requested prices as a long or wide DataFrame.
+
+        Raises:
+            ValueError: If ``commodities`` is given but matches nothing.
         """
         long, _ = self._load(freq)
         out = long
 
+        # Optional case-insensitive substring filter on the commodity name.
         if commodities is not None:
             wanted = [c.lower() for c in commodities]
             mask = (
@@ -336,6 +424,7 @@ class WorldBankCommodities:
                     "Use list_commodities() to see valid names."
                 )
 
+        # Inclusive date bounds; either side may be omitted.
         if start is not None:
             out = out[out["date"] >= pd.to_datetime(start)]
         if end is not None:
@@ -345,20 +434,125 @@ class WorldBankCommodities:
         if not wide:
             return out
 
+        # Pivot to one column per commodity, chronologically ordered.
         return out.pivot_table(
             index="date", columns="commodity", values="price"
         ).sort_index()
 
+    @staticmethod
+    def _select_new(fresh: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFrame:
+        """Return the rows of ``fresh`` not already present in ``existing``.
+
+        A row is considered new if its commodity has never been extracted
+        before, or if its date is strictly later than the latest date already
+        stored for that commodity. This covers both cases: a brand-new
+        commodity column and newer observations of an existing one.
+
+        Args:
+            fresh: A freshly fetched long DataFrame (``[date, commodity, ...]``).
+            existing: The previously saved long DataFrame.
+
+        Returns:
+            The subset of ``fresh`` that should be appended, in ``fresh``'s
+            column order.
+        """
+        if existing.empty:
+            return fresh
+
+        # Latest stored date per commodity; commodities absent here are new.
+        last_seen = existing.groupby("commodity")["date"].max()
+        prev = fresh["commodity"].map(last_seen)
+        # Keep rows for unseen commodities (prev is NaT) or newer observations.
+        is_new = prev.isna() | (fresh["date"] > prev)
+        return fresh[is_new].reset_index(drop=True)
+
+    def update_csv(
+        self,
+        path: str | Path,
+        freq: str = "monthly",
+        commodities: Iterable[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> pd.DataFrame:
+        """Incrementally update a long-format CSV with only new observations.
+
+        On the first run (file missing) this behaves like a full extract. On
+        later runs it reads what was already saved, fetches the latest data, and
+        appends **only** the rows that are newer than the stored history — so
+        re-running it monthly just tacks on the new month(s) instead of
+        rewriting everything.
+
+        Note:
+            This works on the tidy *long* format (``[date, commodity, price,
+            unit]``); it is not intended for wide CSVs, whose incremental
+            merging is ambiguous.
+
+        Args:
+            path: Long-format CSV to create or update in place.
+            freq: ``"monthly"``, ``"annual"`` or ``"annual_real"``.
+            commodities: Optional commodity filter (see :meth:`get_prices`).
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound.
+
+        Returns:
+            A DataFrame of the rows that were newly appended (empty if the file
+            was already up to date).
+        """
+        path = Path(path)
+        fresh = self.get_prices(
+            freq=freq, commodities=commodities, start=start, end=end, wide=False
+        )
+
+        # First run: nothing on disk yet, so write the whole extract.
+        if not path.exists():
+            fresh.to_csv(path, index=False)
+            return fresh
+
+        # Load prior history and figure out which fresh rows are actually new.
+        existing = pd.read_csv(path, parse_dates=["date"])
+        new_rows = self._select_new(fresh, existing)
+        if new_rows.empty:
+            return new_rows  # already up to date; leave the file untouched
+
+        # Append and persist, keeping a stable chronological ordering.
+        combined = (
+            pd.concat([existing, new_rows], ignore_index=True)
+            .sort_values(["commodity", "date"])
+            .reset_index(drop=True)
+        )
+        combined.to_csv(path, index=False)
+        return new_rows
+
     def to_csv(self, path: str | Path, **kwargs) -> Path:
-        """Convenience: fetch with :meth:`get_prices` and write a CSV."""
+        """Fetch prices and write them to a CSV file.
+
+        Args:
+            path: Destination CSV path.
+            **kwargs: Forwarded verbatim to :meth:`get_prices` (``freq``,
+                ``commodities``, ``start``, ``end``, ``wide``).
+
+        Returns:
+            The path that was written (as a :class:`~pathlib.Path`).
+        """
         df = self.get_prices(**kwargs)
         path = Path(path)
+        # Only wide frames carry a meaningful (date) index worth writing out.
         df.to_csv(path, index=bool(kwargs.get("wide")))
         return path
 
 
 def _to_numeric(col: pd.Series) -> pd.Series:
-    """Coerce a column to float, mapping World Bank NA tokens to NaN."""
+    """Coerce a column to float, mapping World Bank NA tokens to NaN.
+
+    Args:
+        col: A raw column that may contain the sentinel strings in
+            :data:`_NA_TOKENS` alongside real numbers.
+
+    Returns:
+        The column as floats, with sentinels and unparseable values as NaN.
+    """
+    # Replace known "not available" sentinels with None before numeric coercion
+    # so pandas does not choke on them or silently keep them as objects.
     cleaned = col.map(
         lambda v: (
             None if (isinstance(v, str) and v.strip().lower() in _NA_TOKENS) else v
@@ -371,6 +565,11 @@ def _to_numeric(col: pd.Series) -> pd.Series:
 # CLI
 # ---------------------------------------------------------------------- #
 def _build_parser() -> argparse.ArgumentParser:
+    """Build the ``argparse`` parser for the command-line interface.
+
+    Returns:
+        A configured :class:`argparse.ArgumentParser`.
+    """
     p = argparse.ArgumentParser(
         description="Extract World Bank Pink Sheet commodity price data.",
     )
@@ -399,12 +598,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--out", help="Write result to this CSV path.")
     p.add_argument(
+        "--update",
+        action="store_true",
+        help="Incremental mode: append only observations newer than those "
+        "already in --out (long format). Requires --out.",
+    )
+    p.add_argument(
         "--no-cache", action="store_true", help="Disable on-disk workbook cache."
     )
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the command-line interface.
+
+    Args:
+        argv: Optional argument list (defaults to ``sys.argv`` when ``None``),
+            which makes the entry point straightforward to unit-test.
+
+    Returns:
+        A process exit code (``0`` on success).
+    """
     args = _build_parser().parse_args(argv)
     wb = (
         WorldBankCommodities(cache_dir=None)
@@ -412,10 +626,25 @@ def main(argv: list[str] | None = None) -> int:
         else WorldBankCommodities()
     )
 
+    # `--list` is a terminal action: print the catalog and stop.
     if args.list:
         df = wb.list_commodities(freq=args.freq)
         with pd.option_context("display.max_rows", None, "display.width", 120):
             print(df.to_string(index=False))
+        return 0
+
+    # Incremental mode: only append observations newer than what's on disk.
+    if args.update:
+        if not args.out:
+            _build_parser().error("--update requires --out")
+        new_rows = wb.update_csv(
+            args.out,
+            freq=args.freq,
+            commodities=args.commodities,
+            start=args.start,
+            end=args.end,
+        )
+        print(f"Appended {len(new_rows):,} new rows -> {args.out}")
         return 0
 
     df = wb.get_prices(
@@ -426,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
         wide=args.wide,
     )
 
+    # Either persist to CSV or pretty-print a preview to stdout.
     if args.out:
         path = Path(args.out)
         df.to_csv(path, index=args.wide)
