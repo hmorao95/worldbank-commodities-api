@@ -1,7 +1,7 @@
 # worldbank-commodities
 
 [![CI](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -37,10 +37,10 @@ uv sync
 Or with pip:
 
 ```bash
-pip install -r requirements.txt
+pip install .
 ```
 
-Requires Python 3.9+.
+Requires Python 3.10+.
 
 ## Usage
 
@@ -80,19 +80,22 @@ returns all four crude-oil series.
 
 ## Command line
 
+Installing the package exposes a `worldbank-commodities` console script (you can
+also use `python -m worldbank_commodities`):
+
 ```bash
 # List every commodity and its unit
-python worldbank_commodities.py --list
+worldbank-commodities --list
 
 # Extract everything to a CSV
-python worldbank_commodities.py --freq monthly --out prices.csv
+worldbank-commodities --freq monthly --out prices.csv
 
 # Filtered + wide
-python worldbank_commodities.py --freq monthly \
+worldbank-commodities --freq monthly \
     --commodity "Crude oil, Brent" --start 2010-01 --wide --out brent.csv
 
 # Incremental: append only new observations to an existing long CSV
-python worldbank_commodities.py --freq monthly --update --out commodities_monthly.csv
+worldbank-commodities --freq monthly --update --out commodities_monthly.csv
 ```
 
 ## Incremental updates
@@ -130,32 +133,38 @@ Series flagged `**` by the World Bank have methodology/source breaks; see the
 
 ## Development
 
-This project uses [uv](https://docs.astral.sh/uv/) for environment management and
-[ruff](https://docs.astral.sh/ruff/) for linting/formatting.
+Managed with [uv](https://docs.astral.sh/uv/). The package lives under a `src/`
+layout (`src/worldbank_commodities/`) and tests under `tests/`.
 
 ```bash
-uv sync                     # create .venv and install deps (incl. dev)
+uv sync                     # create .venv and install deps (dev + typing groups)
 uv run ruff check .         # lint
 uv run ruff format .        # format
-uv run worldbank-commodities --list   # run the CLI entry point
+uv run mypy                 # strict type checking
+uv run pytest               # tests + coverage (network-mocked, no downloads)
 ```
 
-Run the tests (network-mocked, no downloads):
+Full quality gate (mirrors CI):
 
 ```bash
+uv run ruff check . && uv run ruff format --check .
+uv run codespell src tests README.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests   # docstring coverage >= 95%
+uv run mypy
 uv run pytest
 ```
 
-[pre-commit](https://pre-commit.com/) runs ruff (and basic hygiene checks) on
-every commit:
+[pre-commit](https://pre-commit.com/) runs ruff, codespell, and mypy on every
+commit:
 
 ```bash
 uv run pre-commit install       # one-time, enables the git hook
 uv run pre-commit run --all-files
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same ruff lint + format check and an
-import smoke test on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs the same gate on every push and pull
+request.
 
 ## Data source & license
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  lint:
+  quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +18,10 @@ jobs:
           enable-cache: true
 
       - name: Set up Python
-        run: uv python install 3.12
+        run: uv python install 3.10
 
       - name: Install dependencies
-        run: uv sync --all-extras --dev
+        run: uv sync
 
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
@@ -29,5 +29,17 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check .
 
-      - name: Run tests
+      - name: Codespell
+        run: uv run codespell src tests README.md
+
+      - name: Deptry
+        run: uv run deptry src
+
+      - name: Docstring coverage (interrogate)
+        run: uv run interrogate -c pyproject.toml src tests
+
+      - name: Type check (mypy)
+        run: uv run mypy
+
+      - name: Tests
         run: uv run pytest

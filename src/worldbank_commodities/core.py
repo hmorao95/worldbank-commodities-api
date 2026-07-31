@@ -28,9 +28,9 @@ Example:
     >>> wb.to_csv("commodities_monthly.csv", freq="monthly")
 
 Command line:
-    python worldbank_commodities.py --list
-    python worldbank_commodities.py --freq monthly --out prices.csv
-    python worldbank_commodities.py --freq monthly --commodity "Crude oil, Brent" \
+    worldbank-commodities --list
+    worldbank-commodities --freq monthly --out prices.csv
+    worldbank-commodities --freq monthly --commodity "Crude oil, Brent" \
         --start 2010-01 --wide --out brent.csv
 """
 
@@ -40,14 +40,17 @@ import argparse
 import io
 import re
 import time
-from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pandas as pd
 import requests
 
-__all__ = ["WorldBankCommodities", "Commodity"]
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+__all__ = ["Commodity", "WorldBankCommodities"]
 
 # Official Commodity Markets page; we scrape it for the current workbook links
 # rather than hardcoding URLs, because the World Bank rotates the hash monthly.
@@ -81,6 +84,7 @@ class Commodity:
     unit: str
 
     def __str__(self) -> str:  # pragma: no cover - cosmetic
+        """Return a ``name (unit)`` representation."""
         return f"{self.name} ({self.unit})"
 
 
@@ -100,7 +104,7 @@ class WorldBankCommodities:
 
     # Sheet names differ between the monthly and annual workbooks, so map each
     # supported frequency to the exact worksheet that holds its price table.
-    _SHEETS = {
+    _SHEETS: ClassVar[dict[str, str]] = {
         "monthly": "Monthly Prices",
         "annual": "Annual Prices (Nominal)",
         "annual_real": "Annual Prices (Real)",
@@ -113,6 +117,7 @@ class WorldBankCommodities:
         timeout: float = 60.0,
         session: requests.Session | None = None,
     ) -> None:
+        """Initialise the client (see class docstring for argument details)."""
         # Default the cache to a per-user directory; an explicit ``None`` keeps
         # caching off (handy for tests and one-off scripts).
         if cache_dir is None:
@@ -165,10 +170,11 @@ class WorldBankCommodities:
             elif "annual" in low:
                 urls["annual"] = url
         if not urls:
-            raise RuntimeError(
+            msg = (
                 "Could not find any Pink Sheet .xlsx links on "
                 f"{_LANDING_PAGE}. The page layout may have changed."
             )
+            raise RuntimeError(msg)
         self._url_cache = urls
         return urls
 
@@ -188,7 +194,8 @@ class WorldBankCommodities:
         # Both annual variants (nominal/real) live in the same annual workbook.
         key = "annual" if freq.startswith("annual") else "monthly"
         if key not in urls:
-            raise RuntimeError(f"No {key!r} workbook URL discovered ({urls}).")
+            msg = f"No {key!r} workbook URL discovered ({urls})."
+            raise RuntimeError(msg)
         return urls[key]
 
     # ------------------------------------------------------------------ #
@@ -256,7 +263,8 @@ class WorldBankCommodities:
             if score > best_score:
                 best_score, best_row = score, i
         if best_row is None:
-            raise RuntimeError("Could not locate the units header row.")
+            msg = "Could not locate the units header row."
+            raise RuntimeError(msg)
         return best_row - 1, best_row, best_row + 1
 
     @staticmethod
@@ -304,40 +312,76 @@ class WorldBankCommodities:
 
         sheet = self._SHEETS.get(freq)
         if sheet is None:
-            raise ValueError(
-                f"Unknown freq {freq!r}. Choose from {sorted(self._SHEETS)}."
-            )
+            msg = f"Unknown freq {freq!r}. Choose from {sorted(self._SHEETS)}."
+            raise ValueError(msg)
 
         # Read the whole sheet positionally; the header layout is handled below.
         content = self._download_workbook(freq)
         raw = pd.read_excel(io.BytesIO(content), sheet_name=sheet, header=None)
 
         names_row, units_row, data_row = self._find_header_rows(raw)
-        names = raw.iloc[names_row]
-        units = raw.iloc[units_row]
+        commodities, value_cols = self._column_metadata(
+            raw.iloc[names_row], raw.iloc[units_row]
+        )
 
-        # Walk the columns (col 0 is the period label) and record the name/unit
-        # for every column that actually carries a commodity name.
+        # Slice the data block and turn the first column into real dates.
+        data = raw.iloc[data_row:]
+        period = self._parse_period(data.iloc[:, 0], freq)
+        long = self._assemble_long(data, period, commodities, value_cols)
+
+        # Memoise both the frame and the metadata for subsequent calls.
+        self._frame_cache[freq] = long
+        self._meta_cache[freq] = commodities
+        return long, commodities
+
+    @staticmethod
+    def _column_metadata(
+        names: pd.Series, units: pd.Series
+    ) -> tuple[list[Commodity], list[int]]:
+        """Extract commodity metadata and the positions of the value columns.
+
+        Args:
+            names: The commodity-name header row (column 0 is the period label).
+            units: The units header row aligned with ``names``.
+
+        Returns:
+            A ``(commodities, value_cols)`` tuple, where ``value_cols`` are the
+            integer column positions that carry a named commodity.
+        """
         commodities: list[Commodity] = []
-        col_names: list[str] = []
-        for col in range(1, raw.shape[1]):
+        value_cols: list[int] = []
+        # Column 0 holds the period label, so start scanning from column 1.
+        for col in range(1, len(names)):
             name = names.iloc[col]
             if pd.isna(name):
                 continue
-            name = str(name).strip()
             unit = units.iloc[col]
-            unit = "" if pd.isna(unit) else str(unit).strip().strip("()")
-            commodities.append(Commodity(name=name, unit=unit))
-            col_names.append(name)
+            unit_str = "" if pd.isna(unit) else str(unit).strip().strip("()")
+            commodities.append(Commodity(name=str(name).strip(), unit=unit_str))
+            value_cols.append(col)
+        return commodities, value_cols
 
-        # Slice the data block and turn the first column into real dates.
-        data = raw.iloc[data_row:].copy()
-        period = self._parse_period(data.iloc[:, 0], freq)
+    @staticmethod
+    def _assemble_long(
+        data: pd.DataFrame,
+        period: pd.Series,
+        commodities: list[Commodity],
+        value_cols: list[int],
+    ) -> pd.DataFrame:
+        """Build the tidy long DataFrame from the parsed data block.
 
-        # Keep only the value columns we captured above and coerce them numeric.
-        value_cols = [c for c in range(1, raw.shape[1]) if pd.notna(names.iloc[c])]
+        Args:
+            data: The raw rows below the header (positional columns).
+            period: Parsed period-start dates aligned with ``data``'s rows.
+            commodities: Metadata for each captured commodity column.
+            value_cols: Positions of the value columns within ``data``.
+
+        Returns:
+            A long DataFrame with columns ``[date, commodity, price, unit]``.
+        """
+        # Keep only the value columns and coerce their contents to numeric.
         values = data.iloc[:, value_cols].copy()
-        values.columns = col_names
+        values.columns = [c.name for c in commodities]
         values = values.apply(_to_numeric)
 
         # Wide, date-indexed view; drop rows whose period failed to parse.
@@ -355,11 +399,7 @@ class WorldBankCommodities:
         )
         units_map = {c.name: c.unit for c in commodities}
         long["unit"] = long["commodity"].map(units_map)
-
-        # Memoise both the frame and the metadata for subsequent calls.
-        self._frame_cache[freq] = long
-        self._meta_cache[freq] = commodities
-        return long, commodities
+        return long
 
     # ------------------------------------------------------------------ #
     # Public API
@@ -419,10 +459,11 @@ class WorldBankCommodities:
             )
             out = out[mask]
             if out.empty:
-                raise ValueError(
+                msg = (
                     f"No commodities matched {list(commodities)!r}. "
                     "Use list_commodities() to see valid names."
                 )
+                raise ValueError(msg)
 
         # Inclusive date bounds; either side may be omitted.
         if start is not None:
@@ -523,7 +564,7 @@ class WorldBankCommodities:
         combined.to_csv(path, index=False)
         return new_rows
 
-    def to_csv(self, path: str | Path, **kwargs) -> Path:
+    def to_csv(self, path: str | Path, **kwargs: Any) -> Path:
         """Fetch prices and write them to a CSV file.
 
         Args:
@@ -534,10 +575,10 @@ class WorldBankCommodities:
         Returns:
             The path that was written (as a :class:`~pathlib.Path`).
         """
-        df = self.get_prices(**kwargs)
+        frame = self.get_prices(**kwargs)
         path = Path(path)
         # Only wide frames carry a meaningful (date) index worth writing out.
-        df.to_csv(path, index=bool(kwargs.get("wide")))
+        frame.to_csv(path, index=bool(kwargs.get("wide")))
         return path
 
 
@@ -628,9 +669,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # `--list` is a terminal action: print the catalog and stop.
     if args.list:
-        df = wb.list_commodities(freq=args.freq)
+        catalog = wb.list_commodities(freq=args.freq)
         with pd.option_context("display.max_rows", None, "display.width", 120):
-            print(df.to_string(index=False))
+            print(catalog.to_string(index=False))  # ruff: ignore[print]
         return 0
 
     # Incremental mode: only append observations newer than what's on disk.
@@ -644,10 +685,10 @@ def main(argv: list[str] | None = None) -> int:
             start=args.start,
             end=args.end,
         )
-        print(f"Appended {len(new_rows):,} new rows -> {args.out}")
+        print(f"Appended {len(new_rows):,} new rows -> {args.out}")  # ruff: ignore[print]
         return 0
 
-    df = wb.get_prices(
+    frame = wb.get_prices(
         freq=args.freq,
         commodities=args.commodities,
         start=args.start,
@@ -658,11 +699,11 @@ def main(argv: list[str] | None = None) -> int:
     # Either persist to CSV or pretty-print a preview to stdout.
     if args.out:
         path = Path(args.out)
-        df.to_csv(path, index=args.wide)
-        print(f"Wrote {len(df):,} rows -> {path}")
+        frame.to_csv(path, index=args.wide)
+        print(f"Wrote {len(frame):,} rows -> {path}")  # ruff: ignore[print]
     else:
         with pd.option_context("display.max_rows", 40, "display.width", 140):
-            print(df)
+            print(frame)  # ruff: ignore[print]
     return 0
 
 

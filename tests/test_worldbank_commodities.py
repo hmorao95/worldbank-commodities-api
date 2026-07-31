@@ -9,12 +9,16 @@ the ``requests.Session`` used for HTTP.
 from __future__ import annotations
 
 import io
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
 
-import worldbank_commodities as wbc
-from worldbank_commodities import Commodity, WorldBankCommodities
+import worldbank_commodities.core as wbc
+from worldbank_commodities.core import Commodity, WorldBankCommodities
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # --------------------------------------------------------------------------- #
 # Fixtures / helpers
@@ -63,19 +67,31 @@ def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
     return buffer.getvalue()
 
 
+class _FakeResponse:
+    """Minimal stand-in for a :class:`requests.Response`."""
+
+    def __init__(self, *, text: str = "", content: bytes = b"") -> None:
+        """Store the canned ``text``/``content`` payloads."""
+        self.text = text
+        self.content = content
+
+    def raise_for_status(self) -> None:
+        """No-op; canned responses are always considered successful."""
+
+
 @pytest.fixture
-def client(monkeypatch, tmp_path) -> WorldBankCommodities:
-    """A client wired to synthetic workbooks with an isolated on-disk cache."""
+def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodities:
+    """Return a client wired to synthetic workbooks with an isolated cache."""
     wb = WorldBankCommodities(cache_dir=tmp_path)
 
     monthly = _build_workbook_bytes("Monthly Prices", ["1960M01", "1960M02", "1960M03"])
     annual = _build_workbook_bytes("Annual Prices (Nominal)", ["1960", "1961", "1962"])
 
-    def fake_download(self, freq: str) -> bytes:
+    def _fake_download(self: WorldBankCommodities, freq: str) -> bytes:
         return annual if freq.startswith("annual") else monthly
 
     # Replace the network+cache layer with our in-memory workbooks.
-    monkeypatch.setattr(WorldBankCommodities, "_download_workbook", fake_download)
+    monkeypatch.setattr(WorldBankCommodities, "_download_workbook", _fake_download)
     return wb
 
 
@@ -84,11 +100,13 @@ def client(monkeypatch, tmp_path) -> WorldBankCommodities:
 # --------------------------------------------------------------------------- #
 
 
-def test_commodity_str():
+def test_commodity_str() -> None:
+    """``Commodity`` renders as ``name (unit)``."""
     assert str(Commodity("Crude oil, Brent", "$/bbl")) == "Crude oil, Brent ($/bbl)"
 
 
-def test_find_header_rows_detects_units_row():
+def test_find_header_rows_detects_units_row() -> None:
+    """The units row (and the rows around it) are located positionally."""
     raw = pd.DataFrame(
         [
             ["title", None, None],
@@ -101,28 +119,32 @@ def test_find_header_rows_detects_units_row():
     assert (names_row, units_row, data_row) == (1, 2, 3)
 
 
-def test_find_header_rows_raises_without_units():
+def test_find_header_rows_raises_without_units() -> None:
+    """A sheet with no units row raises a clear error."""
     raw = pd.DataFrame([["only", "plain", "text"], ["no", "units", "here"]])
     with pytest.raises(RuntimeError, match="units header row"):
         WorldBankCommodities._find_header_rows(raw)
 
 
-def test_parse_period_monthly():
+def test_parse_period_monthly() -> None:
+    """Monthly ``YYYYMmm`` labels parse to month-start Timestamps."""
     out = WorldBankCommodities._parse_period(
         pd.Series(["1960M01", "2020M12"]), "monthly"
     )
     assert list(out) == [pd.Timestamp("1960-01-01"), pd.Timestamp("2020-12-01")]
 
 
-def test_parse_period_annual():
+def test_parse_period_annual() -> None:
+    """Annual four-digit-year labels parse to year-start Timestamps."""
     out = WorldBankCommodities._parse_period(pd.Series(["1960", "2024"]), "annual")
     assert list(out) == [pd.Timestamp("1960-01-01"), pd.Timestamp("2024-01-01")]
 
 
-def test_to_numeric_maps_na_tokens():
+def test_to_numeric_maps_na_tokens() -> None:
+    """Known NA sentinels become NaN while real numbers survive."""
     out = wbc._to_numeric(pd.Series(["1.5", "…", "..", "n/a", "3"]))
-    assert out.tolist()[0] == 1.5
-    assert out.tolist()[4] == 3.0
+    assert out.tolist()[0] == pytest.approx(1.5)
+    assert out.tolist()[4] == pytest.approx(3.0)
     assert out.isna().sum() == 3  # "…", "..", "n/a"
 
 
@@ -131,30 +153,26 @@ def test_to_numeric_maps_na_tokens():
 # --------------------------------------------------------------------------- #
 
 
-class _FakeResponse:
-    def __init__(self, text: str):
-        self.text = text
-
-    def raise_for_status(self) -> None:  # pragma: no cover - trivial
-        pass
-
-
-def test_discover_urls_parses_links(monkeypatch):
+def test_discover_urls_parses_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Monthly and annual workbook links are picked out of the page HTML."""
     html = """
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">m</a>
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Annual.xlsx">a</a>
     """
     wb = WorldBankCommodities(cache_dir=None)
-    monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(html))
+    monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
 
     urls = wb.discover_urls()
     assert urls["monthly"].endswith("Monthly.xlsx")
     assert urls["annual"].endswith("Annual.xlsx")
 
 
-def test_discover_urls_raises_when_empty(monkeypatch):
+def test_discover_urls_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page with no workbook links raises a helpful error."""
     wb = WorldBankCommodities(cache_dir=None)
-    monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse("<html/>"))
+    monkeypatch.setattr(
+        wb.session, "get", lambda *a, **k: _FakeResponse(text="<html/>")
+    )
     with pytest.raises(RuntimeError, match="Could not find"):
         wb.discover_urls()
 
@@ -164,107 +182,89 @@ def test_discover_urls_raises_when_empty(monkeypatch):
 # --------------------------------------------------------------------------- #
 
 
-def test_list_commodities(client):
-    df = client.list_commodities("monthly")
-    assert list(df.columns) == ["commodity", "unit"]
-    assert df["commodity"].tolist() == ["Crude oil, Brent", "Natural gas, Europe"]
-    # Units are stored without the surrounding parentheses.
-    assert df.loc[df["commodity"] == "Crude oil, Brent", "unit"].item() == "$/bbl"
+def test_list_commodities(client: WorldBankCommodities) -> None:
+    """The catalog lists commodity names and units (parentheses stripped)."""
+    frame = client.list_commodities("monthly")
+    assert list(frame.columns) == ["commodity", "unit"]
+    assert frame["commodity"].tolist() == ["Crude oil, Brent", "Natural gas, Europe"]
+    assert frame.loc[frame["commodity"] == "Crude oil, Brent", "unit"].item() == "$/bbl"
 
 
-def test_get_prices_long_shape_and_na_dropped(client):
-    df = client.get_prices("monthly")
-    assert list(df.columns) == ["date", "commodity", "price", "unit"]
+def test_get_prices_long_shape_and_na_dropped(client: WorldBankCommodities) -> None:
+    """The long frame has the expected columns and drops NA observations."""
+    frame = client.get_prices("monthly")
+    assert list(frame.columns) == ["date", "commodity", "price", "unit"]
     # 3 Brent + 2 gas (first gas value was the NA token and is dropped).
-    assert len(df) == 5
-    assert df["price"].isna().sum() == 0
+    assert len(frame) == 5
+    assert frame["price"].isna().sum() == 0
 
 
-def test_get_prices_wide(client):
+def test_get_prices_wide(client: WorldBankCommodities) -> None:
+    """Wide output has one column per commodity and surfaces NA as NaN."""
     wide = client.get_prices("monthly", wide=True)
     assert list(wide.columns) == ["Crude oil, Brent", "Natural gas, Europe"]
     assert wide.index.name == "date"
-    assert wide.loc[pd.Timestamp("1960-01-01"), "Crude oil, Brent"] == 10.0
-    # The NA cell surfaces as a NaN in wide form.
+    assert wide.loc[pd.Timestamp("1960-01-01"), "Crude oil, Brent"] == pytest.approx(
+        10.0
+    )
     assert pd.isna(wide.loc[pd.Timestamp("1960-01-01"), "Natural gas, Europe"])
 
 
-def test_get_prices_commodity_filter_substring(client):
-    df = client.get_prices("monthly", commodities=["crude oil"])
-    assert set(df["commodity"]) == {"Crude oil, Brent"}
+def test_get_prices_commodity_filter_substring(client: WorldBankCommodities) -> None:
+    """The commodity filter matches case-insensitively on a substring."""
+    frame = client.get_prices("monthly", commodities=["crude oil"])
+    assert set(frame["commodity"]) == {"Crude oil, Brent"}
 
 
-def test_get_prices_bad_filter_raises(client):
+def test_get_prices_bad_filter_raises(client: WorldBankCommodities) -> None:
+    """A filter that matches nothing raises ``ValueError``."""
     with pytest.raises(ValueError, match="No commodities matched"):
         client.get_prices("monthly", commodities=["platinum"])
 
 
-def test_get_prices_date_bounds(client):
-    df = client.get_prices("monthly", start="1960-02", end="1960-02")
-    assert df["date"].unique().tolist() == [pd.Timestamp("1960-02-01")]
+def test_get_prices_date_bounds(client: WorldBankCommodities) -> None:
+    """Inclusive ``start``/``end`` bounds restrict the returned dates."""
+    frame = client.get_prices("monthly", start="1960-02", end="1960-02")
+    assert frame["date"].unique().tolist() == [pd.Timestamp("1960-02-01")]
 
 
-def test_get_prices_unknown_freq_raises(client):
+def test_get_prices_unknown_freq_raises(client: WorldBankCommodities) -> None:
+    """An unsupported frequency raises ``ValueError``."""
     with pytest.raises(ValueError, match="Unknown freq"):
         client.get_prices("weekly")
 
 
-def test_annual_frequency(client):
-    df = client.get_prices("annual")
-    assert df["date"].min() == pd.Timestamp("1960-01-01")
-    assert df["date"].max() == pd.Timestamp("1962-01-01")
+def test_annual_frequency(client: WorldBankCommodities) -> None:
+    """The annual workbook parses its bare-year period labels."""
+    frame = client.get_prices("annual")
+    assert frame["date"].min() == pd.Timestamp("1960-01-01")
+    assert frame["date"].max() == pd.Timestamp("1962-01-01")
 
 
-def test_frame_is_memoised(client, monkeypatch):
+def test_frame_is_memoised(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repeated calls for the same frequency download the workbook once."""
     calls = {"n": 0}
     original = client._download_workbook
 
-    def counting_download(freq):
+    def _counting_download(freq: str) -> bytes:
         calls["n"] += 1
         return original(freq)
 
-    monkeypatch.setattr(client, "_download_workbook", counting_download)
+    monkeypatch.setattr(client, "_download_workbook", _counting_download)
     client.get_prices("monthly")
     client.get_prices("monthly")  # second call should hit the in-memory cache
     assert calls["n"] == 1
 
 
-def test_to_csv_long(client, tmp_path):
+def test_to_csv_long(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """``to_csv`` writes the long extract to disk."""
     path = client.to_csv(tmp_path / "out.csv", freq="monthly")
     assert path.exists()
     back = pd.read_csv(path)
-    assert "commodity" in back.columns and len(back) == 5
-
-
-# --------------------------------------------------------------------------- #
-# Disk cache + CLI
-# --------------------------------------------------------------------------- #
-
-
-def test_disk_cache_avoids_second_http_hit(monkeypatch, tmp_path):
-    wb = WorldBankCommodities(cache_dir=tmp_path)
-    wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
-    monthly = _build_workbook_bytes("Monthly Prices", ["1960M01"])
-
-    calls = {"n": 0}
-
-    def fake_get(url, timeout=None):
-        calls["n"] += 1
-
-        class _R:
-            content = monthly
-
-            def raise_for_status(self):
-                pass
-
-        return _R()
-
-    monkeypatch.setattr(wb.session, "get", fake_get)
-
-    first = wb._download_workbook("monthly")
-    second = wb._download_workbook("monthly")  # served from disk cache
-    assert first == second
-    assert calls["n"] == 1
+    assert "commodity" in back.columns
+    assert len(back) == 5
 
 
 # --------------------------------------------------------------------------- #
@@ -272,7 +272,8 @@ def test_disk_cache_avoids_second_http_hit(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- #
 
 
-def test_select_new_picks_newer_and_unseen():
+def test_select_new_picks_newer_and_unseen() -> None:
+    """New rows are those with a newer date or an unseen commodity."""
     existing = pd.DataFrame(
         {
             "date": pd.to_datetime(["1960-01-01", "1960-02-01"]),
@@ -299,13 +300,17 @@ def test_select_new_picks_newer_and_unseen():
     ]
 
 
-def test_select_new_empty_existing_returns_all():
+def test_select_new_empty_existing_returns_all() -> None:
+    """With no prior history, every fresh row is considered new."""
     fresh = pd.DataFrame({"date": [pd.Timestamp("1960-01-01")], "commodity": ["X"]})
     out = WorldBankCommodities._select_new(fresh, fresh.iloc[0:0])
     assert len(out) == 1
 
 
-def test_update_csv_first_run_writes_everything(client, tmp_path):
+def test_update_csv_first_run_writes_everything(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """The first run writes the full extract to a fresh file."""
     path = tmp_path / "prices.csv"
     new = client.update_csv(path, freq="monthly")
     assert path.exists()
@@ -313,7 +318,10 @@ def test_update_csv_first_run_writes_everything(client, tmp_path):
     assert len(pd.read_csv(path)) == 5
 
 
-def test_update_csv_appends_only_new(client, tmp_path):
+def test_update_csv_appends_only_new(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A later run appends only observations newer than what is stored."""
     path = tmp_path / "prices.csv"
 
     # Seed the file with only the first month of Brent.
@@ -327,17 +335,17 @@ def test_update_csv_appends_only_new(client, tmp_path):
     new = client.update_csv(path, freq="monthly")
     # Everything except the single seeded Brent/1960-01 row should be appended.
     assert len(new) == 4
-    assert (
-        pd.Timestamp("1960-01-01")
-        not in new[new["commodity"] == "Crude oil, Brent"]["date"].tolist()
-    )
+    brent_new = new[new["commodity"] == "Crude oil, Brent"]["date"].tolist()
+    assert pd.Timestamp("1960-01-01") not in brent_new
 
     # File now holds the full, de-duplicated history.
-    combined = pd.read_csv(path)
-    assert len(combined) == 5
+    assert len(pd.read_csv(path)) == 5
 
 
-def test_update_csv_idempotent_second_run(client, tmp_path):
+def test_update_csv_idempotent_second_run(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """Running twice in a row appends nothing the second time."""
     path = tmp_path / "prices.csv"
     client.update_csv(path, freq="monthly")
     new = client.update_csv(path, freq="monthly")  # nothing left to add
@@ -345,13 +353,22 @@ def test_update_csv_idempotent_second_run(client, tmp_path):
     assert len(pd.read_csv(path)) == 5
 
 
-def test_cli_update_requires_out(client, monkeypatch):
+def test_cli_update_requires_out(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--update`` without ``--out`` exits with an argparse error."""
     monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
     with pytest.raises(SystemExit):
         wbc.main(["--update", "--freq", "monthly"])
 
 
-def test_cli_update(client, monkeypatch, tmp_path, capsys):
+def test_cli_update(
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--update`` reports how many new rows were appended."""
     monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
     out = tmp_path / "prices.csv"
     rc = wbc.main(["--update", "--freq", "monthly", "--out", str(out)])
@@ -359,8 +376,39 @@ def test_cli_update(client, monkeypatch, tmp_path, capsys):
     assert "Appended 5 new rows" in capsys.readouterr().out
 
 
-def test_cli_list(client, monkeypatch, capsys):
-    # Point the CLI's constructed client at our synthetic-workbook instance.
+# --------------------------------------------------------------------------- #
+# Disk cache + CLI
+# --------------------------------------------------------------------------- #
+
+
+def test_disk_cache_avoids_second_http_hit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached workbook on disk is reused instead of re-downloading."""
+    wb = WorldBankCommodities(cache_dir=tmp_path)
+    wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
+    monthly = _build_workbook_bytes("Monthly Prices", ["1960M01"])
+
+    calls = {"n": 0}
+
+    def _fake_get(url: str, timeout: float | None = None) -> _FakeResponse:
+        calls["n"] += 1
+        return _FakeResponse(content=monthly)
+
+    monkeypatch.setattr(wb.session, "get", _fake_get)
+
+    first = wb._download_workbook("monthly")
+    second = wb._download_workbook("monthly")  # served from disk cache
+    assert first == second
+    assert calls["n"] == 1
+
+
+def test_cli_list(
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--list`` prints the commodity catalog."""
     monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
     rc = wbc.main(["--list", "--freq", "monthly"])
     out = capsys.readouterr().out
@@ -368,11 +416,16 @@ def test_cli_list(client, monkeypatch, capsys):
     assert "Crude oil, Brent" in out
 
 
-def test_cli_writes_csv(client, monkeypatch, tmp_path):
+def test_cli_writes_csv(
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """``--out`` with ``--wide`` writes a wide CSV to disk."""
     monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
     out = tmp_path / "cli.csv"
     rc = wbc.main(["--freq", "monthly", "--wide", "--out", str(out)])
     assert rc == 0
     assert out.exists()
-    df = pd.read_csv(out)
-    assert "Crude oil, Brent" in df.columns
+    frame = pd.read_csv(out)
+    assert "Crude oil, Brent" in frame.columns
