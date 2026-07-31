@@ -159,16 +159,23 @@ class WorldBankCommodities:
 
         resp = self.session.get(_LANDING_PAGE, timeout=self.timeout)
         resp.raise_for_status()
-        found = set(_XLSX_RE.findall(resp.text))
+        # Sort for determinism: if the page ever lists more than one candidate
+        # per frequency, we must always pick the same one across runs. Prefer
+        # links mentioning "historical" (the full back-series workbook).
+        found = sorted(
+            set(_XLSX_RE.findall(resp.text)),
+            key=lambda u: (0 if "historical" in u.lower() else 1, u),
+        )
 
-        # Bucket each discovered link by frequency using its filename.
+        # Bucket each discovered link by frequency using its filename; the first
+        # match wins thanks to the deterministic ordering above.
         urls: dict[str, str] = {}
         for url in found:
             low = url.lower()
             if "monthly" in low:
-                urls["monthly"] = url
+                urls.setdefault("monthly", url)
             elif "annual" in low:
-                urls["annual"] = url
+                urls.setdefault("annual", url)
         if not urls:
             msg = (
                 "Could not find any Pink Sheet .xlsx links on "
@@ -475,37 +482,49 @@ class WorldBankCommodities:
         if not wide:
             return out
 
-        # Pivot to one column per commodity, chronologically ordered.
-        return out.pivot_table(
+        # Pivot to one column per commodity, chronologically ordered. Use
+        # ``pivot`` (not ``pivot_table``) so a duplicate (date, commodity) pair
+        # raises loudly instead of being silently averaged away.
+        pivoted = out.pivot(  # ruff: ignore[pandas-use-of-dot-pivot-or-unstack]
             index="date", columns="commodity", values="price"
-        ).sort_index()
+        )
+        return pivoted.sort_index()
 
-    @staticmethod
-    def _select_new(fresh: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFrame:
-        """Return the rows of ``fresh`` not already present in ``existing``.
+    # Columns that uniquely identify a single observation.
+    _KEY_COLUMNS: ClassVar[list[str]] = ["commodity", "date"]
 
-        A row is considered new if its commodity has never been extracted
-        before, or if its date is strictly later than the latest date already
-        stored for that commodity. This covers both cases: a brand-new
-        commodity column and newer observations of an existing one.
+    @classmethod
+    def _select_new(cls, fresh: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFrame:
+        """Return the rows of ``fresh`` that are new *or* revised vs ``existing``.
+
+        A fresh row is selected when its ``(commodity, date)`` key is absent
+        from ``existing`` (a brand-new observation or commodity) **or** when the
+        key is present but the ``price`` differs (the World Bank revised a
+        previously published value). This makes the incremental update pick up
+        both new months and back-revisions of recent ones.
 
         Args:
             fresh: A freshly fetched long DataFrame (``[date, commodity, ...]``).
             existing: The previously saved long DataFrame.
 
         Returns:
-            The subset of ``fresh`` that should be appended, in ``fresh``'s
-            column order.
+            The subset of ``fresh`` to upsert, in ``fresh``'s column order.
         """
         if existing.empty:
             return fresh
 
-        # Latest stored date per commodity; commodities absent here are new.
-        last_seen = existing.groupby("commodity")["date"].max()
-        prev = fresh["commodity"].map(last_seen)
-        # Keep rows for unseen commodities (prev is NaT) or newer observations.
-        is_new = prev.isna() | (fresh["date"] > prev)
-        return fresh[is_new].reset_index(drop=True)
+        # Left-join each fresh row to its stored price (if any) on the key.
+        prior = existing[[*cls._KEY_COLUMNS, "price"]].rename(
+            columns={"price": "_prev_price"}
+        )
+        merged = fresh.merge(prior, on=cls._KEY_COLUMNS, how="left")
+        # New if the key was never stored; revised if the stored price differs.
+        is_new = merged["_prev_price"].isna()
+        is_revised = merged["_prev_price"].notna() & (
+            merged["price"] != merged["_prev_price"]
+        )
+        mask = (is_new | is_revised).to_numpy()
+        return fresh[mask].reset_index(drop=True)
 
     def update_csv(
         self,
@@ -515,13 +534,14 @@ class WorldBankCommodities:
         start: str | None = None,
         end: str | None = None,
     ) -> pd.DataFrame:
-        """Incrementally update a long-format CSV with only new observations.
+        """Incrementally update a long-format CSV with new or revised rows.
 
         On the first run (file missing) this behaves like a full extract. On
         later runs it reads what was already saved, fetches the latest data, and
-        appends **only** the rows that are newer than the stored history — so
-        re-running it monthly just tacks on the new month(s) instead of
-        rewriting everything.
+        upserts on ``(commodity, date)`` — appending new observations **and**
+        overwriting any values the World Bank has since revised — so re-running
+        it monthly keeps recently published months correct rather than frozen at
+        their first (preliminary) value.
 
         Note:
             This works on the tidy *long* format (``[date, commodity, price,
@@ -536,8 +556,11 @@ class WorldBankCommodities:
             end: Optional inclusive upper date bound.
 
         Returns:
-            A DataFrame of the rows that were newly appended (empty if the file
-            was already up to date).
+            A DataFrame of the rows that were newly added or revised (empty if
+            the file was already up to date).
+
+        Raises:
+            ValueError: If the existing file is not in the expected long format.
         """
         path = Path(path)
         fresh = self.get_prices(
@@ -549,20 +572,31 @@ class WorldBankCommodities:
             fresh.to_csv(path, index=False)
             return fresh
 
-        # Load prior history and figure out which fresh rows are actually new.
-        existing = pd.read_csv(path, parse_dates=["date"])
-        new_rows = self._select_new(fresh, existing)
-        if new_rows.empty:
-            return new_rows  # already up to date; leave the file untouched
+        # Load prior history and guard against a wrong-shaped (e.g. wide) file.
+        existing = pd.read_csv(path)
+        required = {*self._KEY_COLUMNS, "price"}
+        if not required.issubset(existing.columns):
+            msg = (
+                f"{path} is not a long-format extract (expected columns "
+                f"{sorted(required)}); update_csv only supports long CSVs."
+            )
+            raise ValueError(msg)
+        existing["date"] = pd.to_datetime(existing["date"])
 
-        # Append and persist, keeping a stable chronological ordering.
+        changed = self._select_new(fresh, existing)
+        if changed.empty:
+            return changed  # already up to date; leave the file untouched
+
+        # Upsert: concat then keep the fresh row wherever a key collides, so
+        # revised values overwrite stale ones while unseen history is retained.
         combined = (
-            pd.concat([existing, new_rows], ignore_index=True)
-            .sort_values(["commodity", "date"])
+            pd.concat([existing, fresh], ignore_index=True)
+            .drop_duplicates(subset=self._KEY_COLUMNS, keep="last")
+            .sort_values(self._KEY_COLUMNS)
             .reset_index(drop=True)
         )
         combined.to_csv(path, index=False)
-        return new_rows
+        return changed
 
     def to_csv(self, path: str | Path, **kwargs: Any) -> Path:
         """Fetch prices and write them to a CSV file.
@@ -685,7 +719,9 @@ def main(argv: list[str] | None = None) -> int:
             start=args.start,
             end=args.end,
         )
-        print(f"Appended {len(new_rows):,} new rows -> {args.out}")  # ruff: ignore[print]
+        print(  # ruff: ignore[print]
+            f"Wrote {len(new_rows):,} new/revised rows -> {args.out}"
+        )
         return 0
 
     frame = wb.get_prices(

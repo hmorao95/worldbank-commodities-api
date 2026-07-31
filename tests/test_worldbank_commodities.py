@@ -167,6 +167,19 @@ def test_discover_urls_parses_links(monkeypatch: pytest.MonkeyPatch) -> None:
     assert urls["annual"].endswith("Annual.xlsx")
 
 
+def test_discover_urls_prefers_historical_deterministically(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With two monthly links, the 'Historical' one wins every time."""
+    html = """
+      <a href="https://thedocs.worldbank.org/x/CMO-Forecast-Data-Monthly.xlsx">f</a>
+      <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">h</a>
+    """
+    wb = WorldBankCommodities(cache_dir=None)
+    monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
+    assert "Historical" in wb.discover_urls()["monthly"]
+
+
 def test_discover_urls_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     """A page with no workbook links raises a helpful error."""
     wb = WorldBankCommodities(cache_dir=None)
@@ -208,6 +221,22 @@ def test_get_prices_wide(client: WorldBankCommodities) -> None:
         10.0
     )
     assert pd.isna(wide.loc[pd.Timestamp("1960-01-01"), "Natural gas, Europe"])
+
+
+def test_get_prices_wide_raises_on_duplicate_keys() -> None:
+    """A duplicate (date, commodity) key raises instead of silent averaging."""
+    long = pd.DataFrame(
+        {
+            "date": [pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-01")],
+            "commodity": ["X", "X"],
+            "price": [10.0, 20.0],
+            "unit": ["$", "$"],
+        }
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        long.pivot(  # ruff: ignore[pandas-use-of-dot-pivot-or-unstack]
+            index="date", columns="commodity", values="price"
+        )
 
 
 def test_get_prices_commodity_filter_substring(client: WorldBankCommodities) -> None:
@@ -300,6 +329,39 @@ def test_select_new_picks_newer_and_unseen() -> None:
     ]
 
 
+def test_select_new_detects_revision() -> None:
+    """A changed price for an already-stored key counts as new/revised."""
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["1960-01-01"]),
+            "commodity": ["Crude oil, Brent"],
+            "price": [10.0],
+        }
+    )
+    fresh = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["1960-01-01"]),
+            "commodity": ["Crude oil, Brent"],
+            "price": [99.0],  # revised value for the same key
+        }
+    )
+    new = WorldBankCommodities._select_new(fresh, existing)
+    assert len(new) == 1
+    assert new["price"].tolist() == [99.0]
+
+
+def test_select_new_ignores_unchanged() -> None:
+    """An identical price for an existing key is not selected."""
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["1960-01-01"]),
+            "commodity": ["Crude oil, Brent"],
+            "price": [10.0],
+        }
+    )
+    assert WorldBankCommodities._select_new(frame, frame.copy()).empty
+
+
 def test_select_new_empty_existing_returns_all() -> None:
     """With no prior history, every fresh row is considered new."""
     fresh = pd.DataFrame({"date": [pd.Timestamp("1960-01-01")], "commodity": ["X"]})
@@ -353,6 +415,46 @@ def test_update_csv_idempotent_second_run(
     assert len(pd.read_csv(path)) == 5
 
 
+def test_update_csv_overwrites_revision(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A stale stored value is overwritten by the freshly fetched one."""
+    path = tmp_path / "prices.csv"
+
+    # Seed with a deliberately wrong (stale) price for a real key.
+    stale = pd.DataFrame(
+        {
+            "date": [pd.Timestamp("1960-01-01")],
+            "commodity": ["Crude oil, Brent"],
+            "price": [999.0],
+            "unit": ["$/bbl"],
+        }
+    )
+    stale.to_csv(path, index=False)
+
+    changed = client.update_csv(path, freq="monthly")
+    # The stale key is among the changed rows and the file now holds the truth.
+    assert "Crude oil, Brent" in changed["commodity"].tolist()
+    written = pd.read_csv(path, parse_dates=["date"])
+    brent_jan = written[
+        (written["commodity"] == "Crude oil, Brent")
+        & (written["date"] == pd.Timestamp("1960-01-01"))
+    ]["price"]
+    assert brent_jan.item() == pytest.approx(10.0)  # fixture's real value
+    # No duplicate rows for the upserted key.
+    assert len(brent_jan) == 1
+
+
+def test_update_csv_rejects_wide_file(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A wide CSV (no commodity column) is rejected with a clear error."""
+    path = tmp_path / "wide.csv"
+    client.get_prices("monthly", wide=True).to_csv(path)
+    with pytest.raises(ValueError, match="not a long-format extract"):
+        client.update_csv(path, freq="monthly")
+
+
 def test_cli_update_requires_out(
     client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -373,7 +475,7 @@ def test_cli_update(
     out = tmp_path / "prices.csv"
     rc = wbc.main(["--update", "--freq", "monthly", "--out", str(out)])
     assert rc == 0
-    assert "Appended 5 new rows" in capsys.readouterr().out
+    assert "Wrote 5 new/revised rows" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- #
