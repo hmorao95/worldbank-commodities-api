@@ -55,11 +55,10 @@ from __future__ import annotations
 import argparse
 import io
 import re
-import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Optional
 
 import pandas as pd
 import requests
@@ -113,10 +112,10 @@ class WorldBankCommodities:
 
     def __init__(
         self,
-        cache_dir: Optional[str | Path] = None,
+        cache_dir: str | Path | None = None,
         cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
     ) -> None:
         if cache_dir is None:
             cache_dir = Path.home() / ".cache" / "worldbank_commodities"
@@ -174,9 +173,7 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     def _download_workbook(self, freq: str) -> bytes:
         key = "annual" if freq.startswith("annual") else "monthly"
-        cache_file = (
-            self.cache_dir / f"CMO-{key}.xlsx" if self.cache_dir else None
-        )
+        cache_file = self.cache_dir / f"CMO-{key}.xlsx" if self.cache_dir else None
         if cache_file and cache_file.exists():
             age = time.time() - cache_file.stat().st_mtime
             if age < self.cache_ttl_seconds:
@@ -225,7 +222,9 @@ class WorldBankCommodities:
             )
         else:
             # Annual: a bare year like "1960"
-            dt = pd.to_datetime(s.str.extract(r"(\d{4})")[0], format="%Y", errors="coerce")
+            dt = pd.to_datetime(
+                s.str.extract(r"(\d{4})")[0], format="%Y", errors="coerce"
+            )
         return dt
 
     def _load(self, freq: str) -> tuple[pd.DataFrame, list[Commodity]]:
@@ -292,16 +291,14 @@ class WorldBankCommodities:
     def list_commodities(self, freq: str = "monthly") -> pd.DataFrame:
         """Return a DataFrame of available commodities and their units."""
         _, meta = self._load(freq)
-        return pd.DataFrame(
-            [{"commodity": c.name, "unit": c.unit} for c in meta]
-        )
+        return pd.DataFrame([{"commodity": c.name, "unit": c.unit} for c in meta])
 
     def get_prices(
         self,
         freq: str = "monthly",
-        commodities: Optional[Iterable[str]] = None,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
+        commodities: Iterable[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
         wide: bool = False,
     ) -> pd.DataFrame:
         """Fetch commodity prices.
@@ -327,8 +324,10 @@ class WorldBankCommodities:
 
         if commodities is not None:
             wanted = [c.lower() for c in commodities]
-            mask = out["commodity"].str.lower().apply(
-                lambda name: any(w in name for w in wanted)
+            mask = (
+                out["commodity"]
+                .str.lower()
+                .apply(lambda name: any(w in name for w in wanted))
             )
             out = out[mask]
             if out.empty:
@@ -346,10 +345,9 @@ class WorldBankCommodities:
         if not wide:
             return out
 
-        return (
-            out.pivot_table(index="date", columns="commodity", values="price")
-            .sort_index()
-        )
+        return out.pivot_table(
+            index="date", columns="commodity", values="price"
+        ).sort_index()
 
     def to_csv(self, path: str | Path, **kwargs) -> Path:
         """Convenience: fetch with :meth:`get_prices` and write a CSV."""
@@ -363,9 +361,7 @@ def _to_numeric(col: pd.Series) -> pd.Series:
     """Coerce a column to float, mapping World Bank NA tokens to NaN."""
     cleaned = col.map(
         lambda v: (
-            None
-            if (isinstance(v, str) and v.strip().lower() in _NA_TOKENS)
-            else v
+            None if (isinstance(v, str) and v.strip().lower() in _NA_TOKENS) else v
         )
     )
     return pd.to_numeric(cleaned, errors="coerce")
@@ -408,9 +404,13 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    wb = WorldBankCommodities(cache_dir=None) if args.no_cache else WorldBankCommodities()
+    wb = (
+        WorldBankCommodities(cache_dir=None)
+        if args.no_cache
+        else WorldBankCommodities()
+    )
 
     if args.list:
         df = wb.list_commodities(freq=args.freq)

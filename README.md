@@ -22,6 +22,14 @@ No API key required — the data is public.
 
 ## Install
 
+With [uv](https://docs.astral.sh/uv/) (recommended):
+
+```bash
+uv sync
+```
+
+Or with pip:
+
 ```bash
 pip install -r requirements.txt
 ```
@@ -50,8 +58,8 @@ wb.get_prices(
 )
 
 # Annual nominal or real (deflated) prices
-wb.get_prices(freq="annual")        # nominal
-wb.get_prices(freq="annual_real")   # real
+wb.get_prices(freq="annual")  # nominal
+wb.get_prices(freq="annual_real")  # real
 
 # One-liner to CSV
 wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=True)
@@ -87,6 +95,29 @@ python worldbank_commodities.py --freq monthly \
 
 Series flagged `**` by the World Bank have methodology/source breaks; see the
 `Description` sheet in the source workbook.
+
+## Development
+
+This project uses [uv](https://docs.astral.sh/uv/) for environment management and
+[ruff](https://docs.astral.sh/ruff/) for linting/formatting.
+
+```bash
+uv sync                     # create .venv and install deps (incl. dev)
+uv run ruff check .         # lint
+uv run ruff format .        # format
+uv run worldbank-commodities --list   # run the CLI entry point
+```
+
+[pre-commit](https://pre-commit.com/) runs ruff (and basic hygiene checks) on
+every commit:
+
+```bash
+uv run pre-commit install       # one-time, enables the git hook
+uv run pre-commit run --all-files
+```
+
+CI (`.github/workflows/ci.yml`) runs the same ruff lint + format check and an
+import smoke test on every push and pull request.
 
 ## Data source & license
 
