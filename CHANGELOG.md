@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com),
+and this project adheres to [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-07-31
+
+### Added
+
+- `WorldBankCommodities` client for the World Bank "Pink Sheet" (Commodity
+  Markets) price data, with automatic discovery of the current monthly/annual
+  workbook URLs (which carry a monthly-changing hash).
+- `get_prices()` — tidy long or wide DataFrames, with case-insensitive
+  substring filtering by commodity and inclusive `start`/`end` date bounds.
+- `list_commodities()` — catalog of the 71 available series and their units.
+- `to_csv()` — one-liner extract to a CSV file.
+- `update_csv()` — incremental updates that upsert on `(commodity, date)`,
+  appending new observations and overwriting values the World Bank later
+  revises.
+- On-disk caching of the downloaded workbooks (24 h TTL) plus in-process
+  memoisation.
+- Command-line interface (`worldbank-commodities` / `python -m
+  worldbank_commodities`) with `--list`, `--freq`, `--commodity`, `--start`,
+  `--end`, `--wide`, `--out`, `--update` and `--no-cache`.
+- `src/` package layout, `py.typed` marker, and a network-mocked pytest suite
+  (34 tests, 96% coverage).
+- Tooling: uv project config, strict ruff lint/format, mypy `--strict`,
+  deptry, interrogate (docstring coverage), codespell, pre-commit hooks, and a
+  GitHub Actions CI workflow.
+
+### Fixed
+
+- `update_csv` now detects and applies World Bank **revisions** to
+  already-stored months instead of only appending strictly-newer rows.
+- `get_prices(wide=True)` uses `pivot` so a duplicate `(date, commodity)` key
+  raises loudly instead of being silently averaged.
+- `discover_urls` selects workbook links deterministically (prefers the
+  `Historical` workbook) rather than relying on set iteration order.
+- `update_csv` validates that the target file is in the long format and raises
+  a clear error for wide CSVs.
+
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/worldbank-commodities/releases/tag/v0.1.0

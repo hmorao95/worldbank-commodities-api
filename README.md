@@ -148,7 +148,7 @@ Full quality gate (mirrors CI):
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run codespell src tests README.md
+uv run codespell src tests README.md CHANGELOG.md
 uv run deptry src
 uv run interrogate -c pyproject.toml src tests   # docstring coverage >= 95%
 uv run mypy
@@ -165,6 +165,10 @@ uv run pre-commit run --all-files
 
 CI (`.github/workflows/ci.yml`) runs the same gate on every push and pull
 request.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
 
 ## Data source & license
 
