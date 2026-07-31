@@ -1,0 +1,97 @@
+# worldbank-commodities
+
+A small, dependency-light Python wrapper around the **World Bank "Pink Sheet"**
+(Commodity Markets) price data.
+
+The World Bank publishes monthly and annual commodity price series — crude oil,
+natural gas, coal, metals, precious metals, fertilizers, and a broad range of
+agricultural products — as Excel workbooks whose download URLs carry a
+**monthly-changing hash**. This wrapper handles that for you:
+
+- **Auto-discovers** the current Monthly/Annual workbook URLs from the official
+  [Commodity Markets page](https://www.worldbank.org/en/research/commodity-markets)
+  (no hardcoded links that break every month).
+- **Parses** the awkward multi-row-header sheets into tidy `pandas` DataFrames
+  (long or wide), detecting the units row automatically.
+- **Caches** the raw workbook on disk (24 h TTL) so repeat calls are instant.
+- Exposes **commodity metadata** (name + unit) and simple filtering by
+  commodity name and date range.
+- Cleans the World Bank's "not available" tokens (`…`, `..`) to `NaN`.
+
+No API key required — the data is public.
+
+## Install
+
+```bash
+pip install -r requirements.txt
+```
+
+Requires Python 3.9+.
+
+## Usage
+
+```python
+from worldbank_commodities import WorldBankCommodities
+
+wb = WorldBankCommodities()
+
+# All 71 commodities + their units
+wb.list_commodities()
+
+# Tidy long DataFrame: date, commodity, price, unit
+wb.get_prices(freq="monthly")
+
+# Just crude oil + European gas since 2000, wide (one column per commodity)
+wb.get_prices(
+    freq="monthly",
+    commodities=["Crude oil, Brent", "Natural gas, Europe"],
+    start="2000-01",
+    wide=True,
+)
+
+# Annual nominal or real (deflated) prices
+wb.get_prices(freq="annual")        # nominal
+wb.get_prices(freq="annual_real")   # real
+
+# One-liner to CSV
+wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=True)
+```
+
+Commodity matching is **case-insensitive substring**, so `commodities=["crude oil"]`
+returns all four crude-oil series.
+
+## Command line
+
+```bash
+# List every commodity and its unit
+python worldbank_commodities.py --list
+
+# Extract everything to a CSV
+python worldbank_commodities.py --freq monthly --out prices.csv
+
+# Filtered + wide
+python worldbank_commodities.py --freq monthly \
+    --commodity "Crude oil, Brent" --start 2010-01 --wide --out brent.csv
+```
+
+## Coverage
+
+71 monthly series back to **1960**, updated monthly. Groups include:
+
+| Group | Examples |
+|---|---|
+| Energy | Crude oil (average/Brent/Dubai/WTI), coal, natural gas (US/Europe/LNG Japan) |
+| Metals & precious | Aluminum, copper, iron ore, nickel, zinc, tin, lead, gold, silver, platinum |
+| Fertilizers | Phosphate rock, DAP, TSP, urea, potassium chloride |
+| Agriculture | Grains, vegetable oils & oilseeds, cocoa/coffee/tea, meat, sugar, cotton, rubber, timber |
+
+Series flagged `**` by the World Bank have methodology/source breaks; see the
+`Description` sheet in the source workbook.
+
+## Data source & license
+
+Data © The World Bank, published under
+[CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by).
+Source: <https://www.worldbank.org/en/research/commodity-markets>.
+
+This wrapper code is released under the MIT License.

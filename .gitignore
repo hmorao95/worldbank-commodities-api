@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Local cache of downloaded World Bank workbooks
+.cache/
+*.xlsx
+*.xls
+
+# Extracted data outputs (re-downloadable via the wrapper)
+wb_commodities_*.csv
+wb_commodities_*.xlsx
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
