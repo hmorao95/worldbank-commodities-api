@@ -190,6 +190,17 @@ request.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
 
+## Citation
+
+If you use this wrapper in your work, please cite it (see
+[CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
+
+> Morão, H. (2026). *worldbank-commodities* (v0.1.0) [Software].
+> https://github.com/hmorao95/worldbank-commodities
+
+Please also credit the underlying data source, the World Bank Commodity Price
+Data (The Pink Sheet).
+
 ## Data source & license
 
 Data © The World Bank, published under

@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "worldbank-commodities"
+abstract: >-
+  A small Python wrapper to extract World Bank "Pink Sheet" (Commodity Markets)
+  commodity price data — crude oil, natural gas, coal, metals, fertilizers and
+  agricultural products — as tidy pandas DataFrames.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "hfmorao@gmail.com"
+version: "0.1.0"
+date-released: "2026-07-31"
+license: MIT
+repository-code: "https://github.com/hmorao95/worldbank-commodities"
+url: "https://github.com/hmorao95/worldbank-commodities"
+keywords:
+  - world-bank
+  - commodities
+  - pink-sheet
+  - prices
+  - energy
+  - oil
+  - python
+references:
+  - type: data
+    title: "World Bank Commodity Price Data (The Pink Sheet)"
+    authors:
+      - name: "The World Bank"
+    url: "https://www.worldbank.org/en/research/commodity-markets"
+    notes: "Underlying commodity price data, licensed CC BY 4.0."
