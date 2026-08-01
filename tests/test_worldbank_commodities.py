@@ -9,6 +9,7 @@ the ``requests.Session`` used for HTTP.
 from __future__ import annotations
 
 import io
+import sys
 from typing import TYPE_CHECKING
 
 import fire
@@ -569,6 +570,20 @@ def test_cli_list_commodities(cli: wbc._Cli) -> None:
     """The list_commodities subcommand prints the catalog."""
     out = fire.Fire(cli, command=["list_commodities", "--freq", "monthly"])
     assert "Crude oil, Brent" in out
+
+
+def test_cli_reports_errors_cleanly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An expected error exits 1 with a concise message, not a traceback."""
+    # An unknown frequency raises ValueError before any network access.
+    monkeypatch.setattr(
+        sys, "argv", ["worldbank-commodities", "get-prices", "--freq", "weekly"]
+    )
+    with pytest.raises(SystemExit) as excinfo:
+        wbc.main()
+    assert excinfo.value.code == 1
+    assert "Error: Unknown freq" in capsys.readouterr().err
 
 
 def test_cli_get_prices_prints(cli: wbc._Cli) -> None:

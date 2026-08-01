@@ -51,6 +51,7 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
+import sys  # Writes clean CLI error messages to stderr.
 import time  # Compares the cache file's mtime against the freshness TTL.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
@@ -1084,7 +1085,14 @@ def main() -> None:
     # CLI is actually invoked.
     import fire
 
-    fire.Fire(_Cli, name="worldbank-commodities")
+    try:
+        fire.Fire(_Cli, name="worldbank-commodities")
+    except (ValueError, RuntimeError) as exc:
+        # Turn expected, user-facing errors (an unknown commodity or frequency,
+        # a changed page layout, a malformed CSV) into a concise message rather
+        # than dumping a full Python traceback on the user.
+        print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print]
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
