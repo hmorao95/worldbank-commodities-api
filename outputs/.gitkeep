@@ -1,0 +1,2 @@
+# This folder holds generated extracts (CSV/Excel/Parquet/JSON).
+# Its contents are gitignored; only this placeholder is tracked.

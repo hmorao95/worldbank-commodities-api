@@ -28,6 +28,10 @@ htmlcov/
 wb_commodities_*.csv
 wb_commodities_*.xlsx
 
+# Default outputs folder: keep the folder, ignore everything written into it
+outputs/*
+!outputs/.gitkeep
+
 # OS / editors
 .DS_Store
 .idea/

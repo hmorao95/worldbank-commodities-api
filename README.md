@@ -77,8 +77,12 @@ uv sync
 uv run worldbank-commodities list-commodities
 
 # 4. Save every monthly price series to a CSV you can open in Excel
-uv run worldbank-commodities to-csv prices.csv --freq monthly
+uv run worldbank-commodities to-csv outputs/prices.csv --freq monthly
 ```
+
+The repo ships an `outputs/` folder for your extracts; its contents are
+gitignored, so anything you write there stays out of version control. You can
+of course write to any path you like.
 
 From there, the same commands take options to narrow or reshape the data:
 
@@ -105,7 +109,7 @@ uv run worldbank-commodities --help
 
 See [Reference](#reference) for the full list of commands and options.
 
-That is it. `prices.csv` now holds one row per observation
+That is it. `outputs/prices.csv` now holds one row per observation
 (`date, mdates, commodity, price, unit`). `mdates` is a Stata-style monthly id
 such as `1960m1`, handy for merging with Stata time series; it is added only for
 the monthly frequency (in both long and wide output).
