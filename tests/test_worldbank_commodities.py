@@ -821,6 +821,24 @@ def test_cli_get_prices_out_json(cli: wbc._Cli, tmp_path: Path) -> None:
     assert "commodity" in pd.read_json(out).columns
 
 
+def test_cli_out_defaults_to_outputs_folder(
+    cli: wbc._Cli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bare output filename is written into the outputs/ folder."""
+    monkeypatch.chdir(tmp_path)
+    msg = fire.Fire(cli, command=["to_csv", "prices.csv", "--freq", "monthly"])
+    assert (tmp_path / "outputs" / "prices.csv").exists()
+    assert "outputs" in msg
+
+
+def test_cli_out_explicit_path_is_untouched(cli: wbc._Cli, tmp_path: Path) -> None:
+    """A path with a directory is written as given (no outputs/ folder)."""
+    out = tmp_path / "explicit.csv"
+    fire.Fire(cli, command=["to_csv", str(out), "--freq", "monthly"])
+    assert out.exists()
+    assert not (tmp_path / "outputs").exists()
+
+
 def test_cli_get_indices(cli: wbc._Cli) -> None:
     """The get_indices subcommand prints the index table."""
     out = fire.Fire(cli, command=["get_indices", "--freq", "monthly"])

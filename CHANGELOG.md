@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- CLI write commands (`to-csv`, `to-excel`, `to-parquet`, `to-json`,
+  `update-csv`, and `get-prices`/`get-indices --out`) now default a bare output
+  filename into the `outputs/` folder; paths that include a directory are left
+  unchanged ([#19](https://github.com/hmorao95/worldbank-commodities/issues/19)).
+
 ## [0.7.1] - 2026-08-01
 
 ### Changed

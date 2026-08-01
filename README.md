@@ -77,12 +77,14 @@ uv sync
 uv run worldbank-commodities list-commodities
 
 # 4. Save every monthly price series to a CSV you can open in Excel
-uv run worldbank-commodities to-csv outputs/prices.csv --freq monthly
+uv run worldbank-commodities to-csv prices.csv --freq monthly
 ```
 
-The repo ships an `outputs/` folder for your extracts; its contents are
-gitignored, so anything you write there stays out of version control. You can
-of course write to any path you like.
+A bare output filename is written into the repo's `outputs/` folder
+automatically (so `prices.csv` becomes `outputs/prices.csv`). That folder's
+contents are gitignored, so extracts stay out of version control. Pass a path
+with a directory (e.g. `data/prices.csv` or an absolute path) to write
+elsewhere.
 
 From there, the same commands take options to narrow or reshape the data:
 
@@ -263,7 +265,8 @@ for a single command, to see this from the CLI.
 
 For `get-prices`, `--out` picks the format by extension (`.xlsx`/`.xls` Excel,
 `.parquet` Parquet, `.json` JSON, otherwise CSV); without `--out` it prints a
-table.
+table. A bare output filename (no directory) is written into the `outputs/`
+folder; pass a path with a directory to write elsewhere.
 
 ### Options
 
