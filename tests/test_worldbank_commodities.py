@@ -33,21 +33,8 @@ _FAKE_COLUMNS = [
 ]
 
 
-def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
-    """Build a minimal Pink-Sheet-shaped workbook and return its bytes.
-
-    The layout intentionally reproduces the awkward parts of the real file:
-    several title rows, a commodity-name row, a units row, then the data. A
-    couple of cells use the World Bank "not available" ellipsis token so the
-    NA-handling path is exercised.
-
-    Args:
-        sheet_name: Worksheet name the client expects for this frequency.
-        periods: First-column period labels (e.g. ``["1960M01", ...]``).
-
-    Returns:
-        The ``.xlsx`` file contents as bytes.
-    """
+def _price_rows(periods: list[str]) -> list[list[object]]:
+    """Build the price-sheet rows: title rows, a name row, a unit row, data."""
     rows: list[list[object]] = [
         ["World Bank Commodity Price Data (The Pink Sheet)", None, None],
         ["some description", None, None],
@@ -61,11 +48,57 @@ def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
         brent = 10.0 + i
         gas = "…" if i == 0 else 1.0 + i
         rows.append([period, brent, gas])
+    return rows
 
-    raw = pd.DataFrame(rows)
+
+def _index_rows(periods: list[str]) -> list[list[object]]:
+    """Build an index-sheet block: title rows, a name row, then data."""
+    rows: list[list[object]] = [
+        ["World Bank Commodity Price Data (The Pink Sheet)", None, None],
+        [None, None, None],
+        [None, "Energy", "Non-energy"],  # single-row staircase of index names
+    ]
+    for i, period in enumerate(periods):
+        rows.append([period, 100.0 + i, 90.0 + i])
+    return rows
+
+
+_DESCRIPTION_ROWS: list[list[object]] = [
+    ["World Bank Commodity Price Data (The Pink Sheet)", None],
+    ["Series Description", None],
+    ["Energy", None],  # group header
+    ["*", "Crude oil, average spot price of Brent, Dubai and WTI"],
+    [None, "Coal (Australia), thermal, f.o.b. Newcastle"],
+    ["Agriculture", None],  # group header
+    ["*", "Cocoa (ICCO), International Cocoa Organization daily price"],
+]
+
+
+def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
+    """Build a minimal single-sheet price workbook and return its bytes."""
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        raw.to_excel(writer, sheet_name=sheet_name, header=False, index=False)
+        pd.DataFrame(_price_rows(periods)).to_excel(
+            writer, sheet_name=sheet_name, header=False, index=False
+        )
+    return buffer.getvalue()
+
+
+def _build_multisheet_bytes(
+    prices_sheet: str, index_sheet: str, periods: list[str]
+) -> bytes:
+    """Build a workbook with price, index and Description sheets."""
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        pd.DataFrame(_price_rows(periods)).to_excel(
+            writer, sheet_name=prices_sheet, header=False, index=False
+        )
+        pd.DataFrame(_index_rows(periods)).to_excel(
+            writer, sheet_name=index_sheet, header=False, index=False
+        )
+        pd.DataFrame(_DESCRIPTION_ROWS).to_excel(
+            writer, sheet_name="Description", header=False, index=False
+        )
     return buffer.getvalue()
 
 
@@ -86,8 +119,12 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodit
     """Return a client wired to synthetic workbooks with an isolated cache."""
     wb = WorldBankCommodities(cache_dir=tmp_path)
 
-    monthly = _build_workbook_bytes("Monthly Prices", ["1960M01", "1960M02", "1960M03"])
-    annual = _build_workbook_bytes("Annual Prices (Nominal)", ["1960", "1961", "1962"])
+    monthly = _build_multisheet_bytes(
+        "Monthly Prices", "Monthly Indices", ["1960M01", "1960M02", "1960M03"]
+    )
+    annual = _build_multisheet_bytes(
+        "Annual Prices (Nominal)", "Annual Indices (Nominal)", ["1960", "1961", "1962"]
+    )
 
     def _fake_download(self: WorldBankCommodities, freq: str) -> bytes:
         return annual if freq.startswith("annual") else monthly
@@ -229,6 +266,53 @@ def test_get_prices_has_stata_mdates(client: WorldBankCommodities) -> None:
     assert row["mdates"].item() == "1960m2"
     # No zero-padding and a lowercase "m".
     assert set(frame["mdates"]) == {"1960m1", "1960m2", "1960m3"}
+
+
+def test_get_indices_long(client: WorldBankCommodities) -> None:
+    """Indices parse into a long frame with index/value columns."""
+    frame = client.get_indices("monthly")
+    assert list(frame.columns) == ["date", "mdates", "index", "value", "unit"]
+    assert set(frame["index"]) == {"Energy", "Non-energy"}
+    assert set(frame["unit"]) == {"2010=100"}
+    energy_jan = frame[
+        (frame["index"] == "Energy") & (frame["date"] == pd.Timestamp("1960-01-01"))
+    ]
+    assert energy_jan["value"].item() == pytest.approx(100.0)
+
+
+def test_get_indices_wide(client: WorldBankCommodities) -> None:
+    """Wide indices output has one column per index."""
+    wide = client.get_indices("monthly", wide=True)
+    assert "Energy" in wide.columns
+    assert "Non-energy" in wide.columns
+
+
+def test_get_indices_filter(client: WorldBankCommodities) -> None:
+    """The index filter matches on a case-insensitive substring."""
+    frame = client.get_indices("monthly", indices="energy")
+    # "energy" matches both "Energy" and "Non-energy".
+    assert set(frame["index"]) == {"Energy", "Non-energy"}
+
+
+def test_list_indices(client: WorldBankCommodities) -> None:
+    """list_indices returns the available index names."""
+    frame = client.list_indices("monthly")
+    assert list(frame.columns) == ["index"]
+    assert set(frame["index"]) == {"Energy", "Non-energy"}
+
+
+def test_describe(client: WorldBankCommodities) -> None:
+    """Parse the Description sheet into group/commodity/description columns."""
+    frame = client.describe("monthly")
+    assert list(frame.columns) == ["group", "commodity", "description"]
+    assert len(frame) == 3
+    assert frame["group"].tolist() == ["Energy", "Energy", "Agriculture"]
+    # The commodity is the text before the first comma.
+    assert frame["commodity"].tolist() == [
+        "Crude oil",
+        "Coal (Australia)",
+        "Cocoa (ICCO)",
+    ]
 
 
 def test_annual_has_no_mdates(client: WorldBankCommodities) -> None:
@@ -735,6 +819,26 @@ def test_cli_get_prices_out_json(cli: wbc._Cli, tmp_path: Path) -> None:
     fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--out", str(out)])
     assert out.exists()
     assert "commodity" in pd.read_json(out).columns
+
+
+def test_cli_get_indices(cli: wbc._Cli) -> None:
+    """The get_indices subcommand prints the index table."""
+    out = fire.Fire(cli, command=["get_indices", "--freq", "monthly"])
+    assert "Energy" in out
+
+
+def test_cli_get_indices_out_csv(cli: wbc._Cli, tmp_path: Path) -> None:
+    """get_indices --out writes the indices to the chosen format."""
+    out = tmp_path / "idx.csv"
+    fire.Fire(cli, command=["get_indices", "--freq", "monthly", "--out", str(out)])
+    assert out.exists()
+    assert "index" in pd.read_csv(out).columns
+
+
+def test_cli_describe(cli: wbc._Cli) -> None:
+    """The describe subcommand prints the definitions."""
+    out = fire.Fire(cli, command=["describe", "--freq", "monthly"])
+    assert "Crude oil" in out
 
 
 def test_cli_get_prices_change(cli: wbc._Cli) -> None:

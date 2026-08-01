@@ -157,6 +157,17 @@ class WorldBankCommodities:
         "annual_real": "Annual Prices (Real)",
     }
 
+    # The corresponding aggregate price-index sheets (base 2010 = 100). These
+    # live in the same workbooks as the prices, under a different sheet name.
+    _INDEX_SHEETS: ClassVar[dict[str, str]] = {
+        "monthly": "Monthly Indices",
+        "annual": "Annual Indices (Nominal)",
+        "annual_real": "Annual Indices (Real)",
+    }
+
+    # The single worksheet holding the free-text series descriptions.
+    _DESCRIPTION_SHEET: ClassVar[str] = "Description"
+
     # The pair of columns that uniquely identifies a single observation. Used by
     # the incremental helpers to decide which rows are new, revised or duplicated.
     _KEY_COLUMNS: ClassVar[list[str]] = ["commodity", "date"]
@@ -409,54 +420,111 @@ class WorldBankCommodities:
             )
         return dt
 
-    def _load(self, freq: str) -> tuple[pd.DataFrame, list[Commodity]]:
+    def _load(
+        self, freq: str, kind: str = "prices"
+    ) -> tuple[pd.DataFrame, list[Commodity]]:
         """
-        Download, parse and memoise the price table for a frequency.
+        Download, parse and memoise a price or index table for a frequency.
 
         This is the workhorse that ties the download, header detection and
         reshaping steps together, then caches the result in memory so subsequent
-        calls for the same frequency are instant.
+        calls for the same frequency and kind are instant.
 
         Args:
             freq (str): One of the keys in :attr:`_SHEETS`.
+            kind (str): ``"prices"`` reads the price sheet; ``"indices"`` reads
+                the aggregate price-index sheet.
 
         Returns:
             tuple[pd.DataFrame, list[Commodity]]: The parsed long DataFrame
             (columns ``[date, commodity, price, unit]``, plus ``mdates`` for the
-            monthly frequency) and the list of commodity metadata.
+            monthly frequency) and the list of series metadata.
 
         Raises:
             ValueError: If ``freq`` is not a supported frequency.
         """
-        # Fast path: this frequency has already been parsed in this process.
-        if freq in self._frame_cache:
-            return self._frame_cache[freq], self._meta_cache[freq]
+        # Fast path: this (kind, freq) has already been parsed in this process.
+        cache_key = f"{kind}:{freq}"
+        if cache_key in self._frame_cache:
+            return self._frame_cache[cache_key], self._meta_cache[cache_key]
 
-        sheet = self._SHEETS.get(freq)
+        sheets = self._INDEX_SHEETS if kind == "indices" else self._SHEETS
+        sheet = sheets.get(freq)
         if sheet is None:
-            msg = f"Unknown freq {freq!r}. Choose from {sorted(self._SHEETS)}."
+            msg = f"Unknown freq {freq!r}. Choose from {sorted(sheets)}."
             raise ValueError(msg)
 
         # Read the entire sheet positionally (no header) because the header
-        # layout varies and is resolved by ``_find_header_rows`` below.
+        # layout varies and is resolved below.
         content = self._download_workbook(freq)
         raw = pd.read_excel(io.BytesIO(content), sheet_name=sheet, header=None)
 
-        # Locate the header rows, then read commodity names/units from them.
-        names_row, units_row, data_row = self._find_header_rows(raw)
-        commodities, value_cols = self._column_metadata(
-            raw.iloc[names_row], raw.iloc[units_row]
-        )
+        # Index sheets use a hierarchical (staircase) header without a units row;
+        # price sheets use a two-row (name, unit) header.
+        if kind == "indices":
+            series, value_cols, data_row = self._index_header(raw)
+        else:
+            names_row, units_row, data_row = self._find_header_rows(raw)
+            series, value_cols = self._column_metadata(
+                raw.iloc[names_row], raw.iloc[units_row]
+            )
 
         # Slice off the data block and turn its first column into real dates.
         data = raw.iloc[data_row:]
         period = self._parse_period(data.iloc[:, 0], freq)
-        long = self._assemble_long(data, period, commodities, value_cols, freq)
+        long = self._assemble_long(data, period, series, value_cols, freq)
 
         # Memoise both the frame and the metadata for subsequent calls.
-        self._frame_cache[freq] = long
-        self._meta_cache[freq] = commodities
-        return long, commodities
+        self._frame_cache[cache_key] = long
+        self._meta_cache[cache_key] = series
+        return long, series
+
+    @staticmethod
+    def _index_header(raw: pd.DataFrame) -> tuple[list[Commodity], list[int], int]:
+        """
+        Parse the hierarchical header of an aggregate price-index sheet.
+
+        Index sheets have no units row; instead the index names sit in a
+        "staircase" spread over several header rows (e.g. ``Total Index`` /
+        ``Energy`` / ``Non-energy`` / ``Agriculture`` / ...). The data begins at
+        the first row whose first cell is a period label. For each value column
+        the name is the deepest (last) non-blank cell in the header block.
+
+        Args:
+            raw (pd.DataFrame): The worksheet read with ``header=None``.
+
+        Returns:
+            tuple[list[Commodity], list[int], int]: The index metadata (unit
+            ``"2010=100"``), the value-column positions, and the first data row.
+
+        Raises:
+            RuntimeError: If no data row (a period label) can be located.
+        """
+        period_re = re.compile(r"^\s*\d{4}(M\d{2})?\s*$")
+        data_row = None
+        for i in range(min(30, len(raw))):
+            if period_re.match(str(raw.iloc[i, 0])):
+                data_row = i
+                break
+        if data_row is None:
+            msg = "Could not locate the index data (no period label found)."
+            raise RuntimeError(msg)
+
+        header = raw.iloc[:data_row]
+        series: list[Commodity] = []
+        value_cols: list[int] = []
+        for col in range(1, raw.shape[1]):
+            # The index name is the deepest non-blank cell in the header column.
+            names = [
+                str(v).strip()
+                for v in header.iloc[:, col]
+                if pd.notna(v) and str(v).strip()
+            ]
+            if not names:
+                continue
+            series.append(Commodity(name=names[-1], unit="2010=100"))
+            value_cols.append(col)
+        return series, value_cols, data_row
 
     @staticmethod
     def _column_metadata(
@@ -586,6 +654,61 @@ class WorldBankCommodities:
         _, meta = self._load(freq)
         return pd.DataFrame([{"commodity": c.name, "unit": c.unit} for c in meta])
 
+    def list_indices(self, freq: str = "monthly") -> pd.DataFrame:
+        """
+        List the available aggregate price indices for a frequency.
+
+        Args:
+            freq (str): Which workbook to describe.
+
+        Returns:
+            pd.DataFrame: A DataFrame with an ``index`` column (all share the
+            unit ``2010=100``).
+        """
+        _, meta = self._load(freq, "indices")
+        return pd.DataFrame([{"index": c.name} for c in meta])
+
+    def describe(self, freq: str = "monthly") -> pd.DataFrame:
+        """
+        Return the World Bank series definitions from the Description sheet.
+
+        The workbook's Description sheet is free-text prose grouped by category
+        (Energy, Agriculture, ...), one definition per commodity. This parses it
+        into a tidy table. The ``commodity`` column is a best-effort label taken
+        from the start of each definition, so treat it as a hint rather than a
+        key that necessarily matches :meth:`list_commodities`.
+
+        Args:
+            freq (str): Which workbook to read (the Description sheet is shared).
+
+        Returns:
+            pd.DataFrame: Columns ``[group, commodity, description]``.
+        """
+        content = self._download_workbook(freq)
+        raw = pd.read_excel(
+            io.BytesIO(content), sheet_name=self._DESCRIPTION_SHEET, header=None
+        )
+        # Title/section rows in column 0 that are not commodity categories.
+        skip = {
+            "*",
+            "world bank commodity price data (the pink sheet)",
+            "series description",
+        }
+        rows: list[dict[str, str | None]] = []
+        group: str | None = None
+        for i in range(len(raw)):
+            label = "" if pd.isna(raw.iloc[i, 0]) else str(raw.iloc[i, 0]).strip()
+            text = "" if pd.isna(raw.iloc[i, 1]) else str(raw.iloc[i, 1]).strip()
+            if not text:
+                # A lone category name in column 0 starts a new group.
+                if label and label.lower() not in skip:
+                    group = label
+                continue
+            # A description line: the commodity is the text before the first comma.
+            commodity = text.split(",")[0].strip()
+            rows.append({"group": group, "commodity": commodity, "description": text})
+        return pd.DataFrame(rows, columns=["group", "commodity", "description"])
+
     def get_prices(
         self,
         freq: str = "monthly",
@@ -633,7 +756,83 @@ class WorldBankCommodities:
             ValueError: If ``commodities`` matches no series, or ``change`` is
                 not one of ``None``, ``"mom"`` or ``"yoy"``.
         """
-        long, _ = self._load(freq)
+        return self._query("prices", freq, commodities, start, end, wide, change)
+
+    def get_indices(
+        self,
+        freq: str = "monthly",
+        indices: str | Iterable[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+        change: str | None = None,
+    ) -> pd.DataFrame:
+        """
+        Fetch the World Bank aggregate price indices (base 2010 = 100).
+
+        These are the composite indices published alongside the prices: a Total
+        Index and its Energy / Non-energy / Agriculture / Metals / Fertilizers /
+        Precious Metals breakdown. The arguments mirror :meth:`get_prices`.
+
+        Args:
+            freq (str): ``"monthly"``, ``"annual"`` (nominal) or
+                ``"annual_real"`` (real).
+            indices (str | Iterable[str] | None): Index name(s) to keep, matched
+                case-insensitively on a substring (e.g. ``"energy"``). ``None``
+                returns every index.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): One column per index when set, otherwise long.
+            change (str | None): ``"mom"`` or ``"yoy"`` for percentage changes.
+
+        Returns:
+            pd.DataFrame: The indices in long form with columns ``[date, index,
+            value, unit]`` (plus ``mdates`` for monthly), or wide (one column per
+            index).
+
+        Raises:
+            ValueError: If ``indices`` matches nothing, or ``change`` is invalid.
+        """
+        out = self._query("indices", freq, indices, start, end, wide, change)
+        if wide:
+            return out
+        # Long output: rename the generic price columns to index terminology.
+        return out.rename(columns={"commodity": "index", "price": "value"})
+
+    def _query(
+        self,
+        kind: str,
+        freq: str,
+        commodities: str | Iterable[str] | None,
+        start: str | None,
+        end: str | None,
+        wide: bool,
+        change: str | None,
+    ) -> pd.DataFrame:
+        """
+        Shared query engine behind :meth:`get_prices` and :meth:`get_indices`.
+
+        Loads the long table for ``kind`` (``"prices"`` or ``"indices"``),
+        applies the optional name filter, the percentage-change transform and the
+        date bounds, then returns it long or pivoted wide. See :meth:`get_prices`
+        for the argument meanings.
+
+        Args:
+            kind (str): ``"prices"`` or ``"indices"``.
+            freq (str): Data frequency.
+            commodities (str | Iterable[str] | None): Name filter.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): Pivot to one column per series when set.
+            change (str | None): ``"mom"``/``"yoy"`` percentage-change transform.
+
+        Returns:
+            pd.DataFrame: The shaped result.
+
+        Raises:
+            ValueError: If the filter matches nothing or ``change`` is invalid.
+        """
+        long, _ = self._load(freq, kind)
         out = long
 
         # Optional case-insensitive substring filter on the commodity name.
@@ -1073,6 +1272,97 @@ class _Cli:
             str: The catalog rendered as text.
         """
         return self._wb.list_commodities(freq).to_string(index=False)
+
+    def list_indices(self, freq: str = "monthly") -> str:
+        """
+        List the available aggregate price indices as a printable table.
+
+        Args:
+            freq (str): Which workbook to describe.
+
+        Returns:
+            str: The index names rendered as text.
+        """
+        return self._wb.list_indices(freq).to_string(index=False)
+
+    def describe(self, freq: str = "monthly") -> str:
+        """
+        Print the World Bank series definitions from the Description sheet.
+
+        Args:
+            freq (str): Which workbook to read.
+
+        Returns:
+            str: The definitions rendered as text.
+        """
+        return self._wb.describe(freq).to_string(index=False)
+
+    @staticmethod
+    def _write(frame: pd.DataFrame, out: str, wide: bool, sheet: str) -> None:
+        """
+        Write a frame to ``out``, choosing the format from its extension.
+
+        Args:
+            frame (pd.DataFrame): The data to write.
+            out (str): Destination path; the extension selects the format.
+            wide (bool): Whether the frame carries a meaningful (date) index.
+            sheet (str): Worksheet name for the Excel format.
+        """
+        low = out.lower()
+        if low.endswith((".xlsx", ".xls")):
+            excel = frame.copy()
+            # Drop the time component so Excel shows plain calendar dates.
+            if wide:
+                dates = pd.DatetimeIndex(excel.index).date
+                excel.index = pd.Index(dates, name=excel.index.name)
+            elif "date" in excel.columns:
+                excel["date"] = excel["date"].dt.date
+            excel.to_excel(out, index=wide, sheet_name=sheet)
+        elif low.endswith(".parquet"):
+            frame.to_parquet(out, index=wide)
+        elif low.endswith(".json"):
+            records = frame.reset_index() if wide else frame
+            records.to_json(out, orient="records", date_format="iso", indent=2)
+        else:
+            frame.to_csv(out, index=wide)
+
+    def get_indices(
+        self,
+        freq: str = "monthly",
+        indices: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+        change: str | None = None,
+        out: str | None = None,
+    ) -> str:
+        """
+        Fetch aggregate price indices and either print or write them.
+
+        Args:
+            freq (str): Data frequency.
+            indices (list[str] | None): Index name filter.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): One column per index when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
+            out (str | None): If given, write here (format chosen by extension).
+
+        Returns:
+            str: The rendered table, or a status line when ``out`` is used.
+        """
+        frame = self._wb.get_indices(
+            freq=freq,
+            indices=indices,
+            start=start,
+            end=end,
+            wide=wide,
+            change=change,
+        )
+        if out is None:
+            return frame.to_string(index=wide)
+        self._write(frame, out, wide, "indices")
+        return f"Wrote {out}"
 
     def get_prices(
         self,

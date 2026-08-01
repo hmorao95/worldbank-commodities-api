@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `get_indices()` (CLI `get-indices`) and `list_indices()` (CLI `list-indices`)
+  expose the workbook's aggregate price indices (Total Index, Energy,
+  Non-energy, Agriculture, Metals, Fertilizers, Precious Metals, ...; base
+  2010=100), parsed from the hierarchical index-sheet header
+  ([#14](https://github.com/hmorao95/worldbank-commodities/issues/14)).
+- `describe()` (CLI `describe`) returns the workbook's Description sheet as a
+  tidy `[group, commodity, description]` table
+  ([#14](https://github.com/hmorao95/worldbank-commodities/issues/14)).
+
 ## [0.6.0] - 2026-08-01
 
 ### Added
