@@ -30,23 +30,63 @@ wrapper handles that for you:
 
 No API key required; the data is public.
 
-## Install
+## Quickstart
 
-With [uv](https://docs.astral.sh/uv/) (recommended):
+New to Python tooling? These four steps take you from nothing to a spreadsheet
+of commodity prices. You need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/) (a fast Python package manager) installed.
+
+Install uv if you do not have it:
 
 ```bash
-uv sync
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Or with pip:
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Then:
+
+```bash
+# 1. Get the code
+git clone https://github.com/hmorao95/worldbank-commodities.git
+cd worldbank-commodities
+
+# 2. Install it (uv creates a .venv and pulls dependencies; no manual Python setup)
+uv sync
+
+# 3. See what commodities are available
+uv run worldbank-commodities --list
+
+# 4. Save every monthly price series to a CSV you can open in Excel
+uv run worldbank-commodities --freq monthly --out prices.csv
+```
+
+That is it. `prices.csv` now holds one row per `date, commodity, price, unit`.
+
+> Note: the `worldbank-commodities` command lives inside the project's `.venv`,
+> which is why each command starts with `uv run`. If you skip `uv run` and get
+> "command not found", that is the reason. To get a global command, see
+> [Command line](#command-line) below.
+
+To install the library into your own Python environment instead, use pip:
 
 ```bash
 pip install .
 ```
 
-Requires Python 3.10+.
+Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
 
-## Usage
+## Usage from Python
+
+Once installed you can call the library from your own scripts. Run these with
+`uv run python your_script.py` (or `uv run python` for an interactive session).
+
+`get_prices()` returns a [pandas](https://pandas.pydata.org/) DataFrame, the
+standard table type for data work in Python.
 
 ```python
 from worldbank_commodities import WorldBankCommodities
@@ -79,13 +119,39 @@ wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=Tr
 wb.update_csv("commodities_monthly.csv", freq="monthly")
 ```
 
-Commodity matching is case-insensitive and substring-based, so
-`commodities=["crude oil"]` returns all four crude-oil series.
+What the options mean:
+
+- `freq` picks the dataset: `"monthly"`, `"annual"` (nominal prices), or
+  `"annual_real"` (inflation-adjusted prices).
+- `commodities` filters by name. Matching is case-insensitive and matches on any
+  part of the name, so `commodities=["crude oil"]` returns all four crude-oil
+  series. Leave it out to get everything.
+- `start` and `end` limit the date range, for example `start="2000-01"`.
+- `wide=False` (the default) gives one row per observation, which is easy to
+  filter and plot. `wide=True` gives one column per commodity, which is handy
+  for a side-by-side spreadsheet. Run `wb.list_commodities()` to see the exact
+  names.
 
 ## Command line
 
-Installing the package exposes a `worldbank-commodities` console script (you can
-also use `python -m worldbank_commodities`):
+Installing the package exposes a `worldbank-commodities` console script. Inside a
+uv project the script lives in `.venv`, so call it with `uv run` (or activate the
+venv first). `python -m worldbank_commodities` works too:
+
+```bash
+uv run worldbank-commodities --list
+```
+
+To make the command available everywhere (outside this project, on your PATH),
+install it as a uv tool once:
+
+```bash
+uv tool install .
+worldbank-commodities --list
+```
+
+The examples below use the bare command; prefix them with `uv run` if you have
+not installed the tool globally.
 
 ```bash
 # List every commodity and its unit
