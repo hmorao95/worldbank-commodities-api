@@ -74,7 +74,7 @@ missing = wb.new_observations(existing_frame, freq="monthly")
 ## Indices and descriptions
 
 ```python
-wb.list_indices()                      # index names
+wb.list_indices()  # index names
 wb.get_indices(freq="monthly", indices="energy")  # base 2010=100
-wb.describe()                          # per-commodity definitions
+wb.describe()  # per-commodity definitions
 ```
