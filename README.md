@@ -137,6 +137,9 @@ my_store.append(missing)
 missing = wb.new_observations(have, freq="monthly", include_revisions=False)
 ```
 
+See [`examples/incremental.py`](examples/incremental.py) for a runnable,
+commented walkthrough (`uv run python examples/incremental.py`).
+
 ## Coverage
 
 71 monthly series back to **1960**, updated monthly. Groups include:

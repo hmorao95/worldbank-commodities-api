@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   long DataFrame (or long-CSV path), returns only the rows you are missing
   (newer dates and never-seen commodities), with an `include_revisions` toggle.
   It is now the shared building block behind `update_csv()`.
+- `examples/incremental.py` — runnable, inline-commented walkthrough of the
+  incremental extraction scenarios.
 
 ## [0.1.0] - 2026-07-31
 
