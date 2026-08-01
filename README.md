@@ -1,5 +1,6 @@
 # worldbank-commodities
 
+[![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
 [![CI](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -92,7 +93,7 @@ the monthly frequency (in both long and wide output).
 To install the library into your own Python environment instead, use pip:
 
 ```bash
-pip install .
+pip install worldbank-commodities
 ```
 
 Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
