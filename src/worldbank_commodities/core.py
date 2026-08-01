@@ -422,7 +422,7 @@ class WorldBankCommodities:
 
         Returns:
             tuple[pd.DataFrame, list[Commodity]]: The parsed long DataFrame
-            (columns ``[date, commodity, price, unit]``) and the list of
+            (columns ``[date, mdates, commodity, price, unit]``) and the list of
             commodity metadata for that frequency.
 
         Raises:
@@ -521,7 +521,7 @@ class WorldBankCommodities:
 
         Returns:
             pd.DataFrame: A long DataFrame with columns
-            ``[date, commodity, price, unit]``.
+            ``[date, mdates, commodity, price, unit]``.
         """
         # Keep only the captured value columns and coerce them to numbers.
         values = data.iloc[:, value_cols].copy()
@@ -546,7 +546,13 @@ class WorldBankCommodities:
         # Join each commodity's unit onto its rows via a name->unit lookup.
         units_map = {c.name: c.unit for c in commodities}
         long["unit"] = long["commodity"].map(units_map)
-        return long
+        # Add a Stata-style monthly id, e.g. "1960m1" (lowercase m, no padding),
+        # derived from the date, for merging with Stata monthly series.
+        long["mdates"] = (
+            long["date"].dt.year.astype(str) + "m" + long["date"].dt.month.astype(str)
+        )
+        # Present a stable column order with the date fields first.
+        return long[["date", "mdates", "commodity", "price", "unit"]]
 
     # ------------------------------------------------------------------ #
     # Public API
@@ -598,7 +604,7 @@ class WorldBankCommodities:
                 as ``start``.
             wide (bool): If ``True``, return a wide table with one column per
                 commodity indexed by date. Otherwise return a tidy long table
-                with columns ``[date, commodity, price, unit]``.
+                with columns ``[date, mdates, commodity, price, unit]``.
 
         Returns:
             pd.DataFrame: The requested prices in long or wide shape.
@@ -808,7 +814,7 @@ class WorldBankCommodities:
 
         Note:
             This operates on the tidy *long* format
-            (``[date, commodity, price, unit]``); it is not intended for wide
+            (``[date, mdates, commodity, price, unit]``); it is not intended for wide
             CSVs, whose incremental merging is ambiguous.
 
         Args:
@@ -894,11 +900,20 @@ class WorldBankCommodities:
         Returns:
             Path: The path that was written.
         """
-        frame = self.get_prices(**kwargs)
+        frame = self.get_prices(**kwargs).copy()
         path = Path(path)
+        wide = bool(kwargs.get("wide"))
+        # Excel renders a datetime cell with a time component ("1960-01-01
+        # 00:00:00"); convert the dates to plain ``date`` objects so Excel shows
+        # just the day. (CSV already writes date-only for midnight timestamps.)
+        if wide:
+            dates = pd.DatetimeIndex(frame.index).date
+            frame.index = pd.Index(dates, name=frame.index.name)
+        else:
+            frame["date"] = frame["date"].dt.date
         # Mirror to_csv: keep the date index only for the wide layout, and put the
         # data on a clearly-named sheet.
-        frame.to_excel(path, index=bool(kwargs.get("wide")), sheet_name="prices")
+        frame.to_excel(path, index=wide, sheet_name="prices")
         return path
 
 

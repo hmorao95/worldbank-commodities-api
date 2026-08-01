@@ -65,7 +65,9 @@ uv run worldbank-commodities list-commodities
 uv run worldbank-commodities to-csv prices.csv --freq monthly
 ```
 
-That is it. `prices.csv` now holds one row per `date, commodity, price, unit`.
+That is it. `prices.csv` now holds one row per observation
+(`date, mdates, commodity, price, unit`). `mdates` is a Stata-style monthly id
+such as `1960m1`, handy for merging with Stata time series.
 
 > Note: the `worldbank-commodities` command lives inside the project's `.venv`,
 > which is why each command starts with `uv run`. If you skip `uv run` and get
@@ -96,7 +98,7 @@ wb = WorldBankCommodities()
 # All 71 commodities + their units
 wb.list_commodities()
 
-# Tidy long DataFrame: date, commodity, price, unit
+# Tidy long DataFrame: date, mdates, commodity, price, unit
 wb.get_prices(freq="monthly")
 
 # Just crude oil + European gas since 2000, wide (one column per commodity)
@@ -204,7 +206,7 @@ new_rows = wb.update_csv("commodities_monthly.csv", freq="monthly")
 print(f"added {len(new_rows)} observations")
 ```
 
-This works on the tidy long format (`[date, commodity, price, unit]`); wide CSVs
+This works on the tidy long format (`[date, mdates, commodity, price, unit]`); wide CSVs
 are not supported for incremental merging.
 
 ### Just the delta, in memory
