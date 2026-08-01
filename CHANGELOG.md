@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `to_excel()` and the CLI `to-excel` subcommand write prices to an Excel
+  (`.xlsx`) workbook, mirroring `to_csv`
+  ([#3](https://github.com/hmorao95/worldbank-commodities/issues/3)).
+
 ## [0.2.1] - 2026-08-01
 
 ### Fixed
