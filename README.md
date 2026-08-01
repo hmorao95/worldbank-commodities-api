@@ -340,8 +340,23 @@ my_store.append(missing)
 missing = wb.new_observations(have, freq="monthly", include_revisions=False)
 ```
 
-See [`examples/incremental.py`](examples/incremental.py) for a runnable,
-commented walkthrough (`uv run python examples/incremental.py`).
+It handles the cases you would expect:
+
+```python
+full = wb.get_prices("monthly")
+
+# Already have everything -> nothing to fetch
+wb.new_observations(full, freq="monthly")  # empty
+
+# Missing the latest months -> only those rows come back
+wb.new_observations(full.iloc[:-100], freq="monthly")
+
+# A commodity never extracted -> its whole history is returned
+wb.new_observations(full[full["commodity"] != "Gold"], freq="monthly")
+
+# Accepts a CSV path too, not just a DataFrame
+wb.new_observations("commodities_monthly.csv", freq="monthly")
+```
 
 ## Development
 

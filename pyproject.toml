@@ -84,9 +84,6 @@ target-version = "py310"
 src = ["src", "tests"]
 line-length = 88
 indent-width = 4
-# Example and helper scripts are illustrative; don't hold them to library
-# lint standards.
-extend-exclude = ["examples", "scripts"]
 
 [tool.ruff.format]
 quote-style = "double"
