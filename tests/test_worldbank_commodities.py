@@ -367,6 +367,48 @@ def test_to_excel_wide(client: WorldBankCommodities, tmp_path: Path) -> None:
     assert "Crude oil, Brent" in back.columns
 
 
+def test_to_parquet_roundtrip(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """``to_parquet`` writes a Parquet file that reads back intact."""
+    path = client.to_parquet(tmp_path / "out.parquet", freq="monthly")
+    assert path.exists()
+    back = pd.read_parquet(path)
+    assert "commodity" in back.columns
+    assert len(back) == 5
+
+
+def test_to_json_records(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """``to_json`` writes a list of record objects."""
+    path = client.to_json(tmp_path / "out.json", freq="monthly")
+    assert path.exists()
+    back = pd.read_json(path)
+    assert "commodity" in back.columns
+    assert len(back) == 5
+
+
+def test_to_json_wide_keeps_date(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """Wide JSON output preserves the date (index reset into a column)."""
+    path = client.to_json(tmp_path / "w.json", freq="monthly", wide=True)
+    back = pd.read_json(path)
+    assert "date" in back.columns
+    assert "Crude oil, Brent" in back.columns
+
+
+def test_get_prices_change_mom(client: WorldBankCommodities) -> None:
+    """``change="mom"`` returns period-over-period percentage changes."""
+    frame = client.get_prices("monthly", commodities="Crude oil, Brent", change="mom")
+    # Brent is 10, 11, 12; first month has no prior, so two changes remain.
+    assert len(frame) == 2
+    feb = frame[frame["date"] == pd.Timestamp("1960-02-01")]
+    assert feb["price"].item() == pytest.approx(10.0)  # (11-10)/10 * 100
+    assert set(frame["unit"]) == {"%"}
+
+
+def test_get_prices_change_invalid_raises(client: WorldBankCommodities) -> None:
+    """An unknown ``change`` value raises ``ValueError``."""
+    with pytest.raises(ValueError, match="Unknown change"):
+        client.get_prices("monthly", change="weekly")
+
+
 # --------------------------------------------------------------------------- #
 # Incremental update
 # --------------------------------------------------------------------------- #
@@ -677,3 +719,36 @@ def test_cli_to_excel(cli: wbc._Cli, tmp_path: Path) -> None:
     assert out.exists()
     assert "Wrote" in msg
     assert "Crude oil, Brent" in pd.read_excel(out).columns
+
+
+def test_cli_get_prices_out_parquet(cli: wbc._Cli, tmp_path: Path) -> None:
+    """get_prices --out with a .parquet name writes a Parquet file."""
+    out = tmp_path / "cli.parquet"
+    fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--out", str(out)])
+    assert out.exists()
+    assert "commodity" in pd.read_parquet(out).columns
+
+
+def test_cli_get_prices_out_json(cli: wbc._Cli, tmp_path: Path) -> None:
+    """get_prices --out with a .json name writes JSON records."""
+    out = tmp_path / "cli.json"
+    fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--out", str(out)])
+    assert out.exists()
+    assert "commodity" in pd.read_json(out).columns
+
+
+def test_cli_get_prices_change(cli: wbc._Cli) -> None:
+    """get_prices --change mom prints percentage changes."""
+    out = fire.Fire(
+        cli,
+        command=[
+            "get_prices",
+            "--freq",
+            "monthly",
+            "--commodities",
+            "Crude oil, Brent",
+            "--change",
+            "mom",
+        ],
+    )
+    assert "%" in out

@@ -12,6 +12,7 @@ dependencies = [
     "requests>=2.28",
     "openpyxl>=3.1",
     "fire>=0.6",
+    "pyarrow>=15.0",
 ]
 
 [project.urls]
@@ -55,8 +56,9 @@ packages = ["src/worldbank_commodities"]
 # deptry
 # --------------------------------------------------------------------------- #
 [tool.deptry.per_rule_ignores]
-# openpyxl is used at runtime by pandas' Excel reader, not imported directly.
-DEP002 = ["openpyxl"]
+# openpyxl (Excel) and pyarrow (Parquet) are used at runtime by pandas, not
+# imported directly.
+DEP002 = ["openpyxl", "pyarrow"]
 
 # --------------------------------------------------------------------------- #
 # codespell
@@ -171,7 +173,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.pylint]
-max-args = 6
+# The CLI facade methods mirror the get_prices flags plus a path/out argument.
+max-args = 8
+max-positional-args = 8
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

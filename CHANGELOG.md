@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Parquet and JSON export: `to_parquet()` / `to_json()` methods and the CLI
+  `to-parquet` / `to-json` commands. `get-prices --out` now also routes
+  `.parquet` and `.json` by extension
+  ([#13](https://github.com/hmorao95/worldbank-commodities/issues/13)).
+- `get_prices(change=...)` (`--change`) returns percentage changes: `"mom"`
+  (period-over-period) or `"yoy"` (year-over-year)
+  ([#13](https://github.com/hmorao95/worldbank-commodities/issues/13)).
+
 ## [0.5.0] - 2026-08-01
 
 ### Added
