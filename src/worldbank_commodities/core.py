@@ -593,6 +593,7 @@ class WorldBankCommodities:
         start: str | None = None,
         end: str | None = None,
         wide: bool = False,
+        change: str | None = None,
     ) -> pd.DataFrame:
         """
         Fetch commodity prices, optionally filtered by name and date range.
@@ -619,12 +620,18 @@ class WorldBankCommodities:
                 the monthly frequency). Otherwise return a tidy long table with
                 columns ``[date, commodity, price, unit]`` (plus ``mdates`` for
                 the monthly frequency).
+            change (str | None): Return percentage changes instead of levels.
+                ``"mom"`` is the period-over-period change; ``"yoy"`` is the
+                year-over-year change (12 periods for monthly, 1 for annual).
+                ``None`` (default) returns price levels.
 
         Returns:
-            pd.DataFrame: The requested prices in long or wide shape.
+            pd.DataFrame: The requested prices (or percentage changes) in long
+            or wide shape.
 
         Raises:
-            ValueError: If ``commodities`` is given but matches no series.
+            ValueError: If ``commodities`` matches no series, or ``change`` is
+                not one of ``None``, ``"mom"`` or ``"yoy"``.
         """
         long, _ = self._load(freq)
         out = long
@@ -651,6 +658,27 @@ class WorldBankCommodities:
                     "Use list_commodities() to see valid names."
                 )
                 raise ValueError(msg)
+
+        # Optionally convert levels to percentage changes. This runs on the full
+        # (unbounded) history per commodity so the first in-range value still has
+        # a valid change, then the date bounds below trim the result.
+        if change is not None:
+            allowed = {"mom", "yoy"}
+            if change not in allowed:
+                msg = (
+                    f"Unknown change {change!r}. Choose from {sorted(allowed)} or None."
+                )
+                raise ValueError(msg)
+            # Year-over-year spans 12 months of monthly data, 1 step of annual.
+            periods = 1 if change == "mom" else (12 if freq == "monthly" else 1)
+            out = out.sort_values(["commodity", "date"])
+            out["price"] = (
+                out.groupby("commodity")["price"].pct_change(periods, fill_method=None)
+                * 100
+            )
+            # The leading period(s) of each series have no prior to compare to.
+            out = out.dropna(subset=["price"])
+            out["unit"] = "%"
 
         # Apply the inclusive date bounds; either side may be omitted.
         if start is not None:
@@ -937,6 +965,52 @@ class WorldBankCommodities:
         frame.to_excel(path, index=wide, sheet_name="prices")
         return path
 
+    def to_parquet(self, path: str | Path, **kwargs: Any) -> Path:
+        """
+        Fetch prices and write them to a Parquet file in one step.
+
+        The Parquet counterpart of :meth:`to_csv`, using the bundled ``pyarrow``
+        engine. Handy for dropping extracts straight into a data pipeline.
+
+        Args:
+            path (str | Path): Destination ``.parquet`` path.
+            **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
+                (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
+                ``change``).
+
+        Returns:
+            Path: The path that was written.
+        """
+        frame = self.get_prices(**kwargs)
+        path = Path(path)
+        # Wide keeps the date index; long uses a throwaway RangeIndex.
+        frame.to_parquet(path, index=bool(kwargs.get("wide")))
+        return path
+
+    def to_json(self, path: str | Path, **kwargs: Any) -> Path:
+        """
+        Fetch prices and write them to a JSON file in one step.
+
+        Writes a list of record objects (one per row). For the wide layout the
+        date index is reset into a ``date`` field first so it is not lost.
+
+        Args:
+            path (str | Path): Destination ``.json`` path.
+            **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
+                (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
+                ``change``).
+
+        Returns:
+            Path: The path that was written.
+        """
+        frame = self.get_prices(**kwargs)
+        path = Path(path)
+        # Move the wide date index into a column so records keep the date.
+        if kwargs.get("wide"):
+            frame = frame.reset_index()
+        frame.to_json(path, orient="records", date_format="iso", indent=2)
+        return path
+
 
 def _to_numeric(col: pd.Series) -> pd.Series:
     """
@@ -1007,6 +1081,7 @@ class _Cli:
         start: str | None = None,
         end: str | None = None,
         wide: bool = False,
+        change: str | None = None,
         out: str | None = None,
     ) -> str:
         """
@@ -1019,21 +1094,26 @@ class _Cli:
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
             out (str | None): If given, write to this path instead of printing.
-                An ``.xlsx``/``.xls`` extension writes Excel; anything else
-                writes CSV.
+                The extension selects the format: ``.xlsx``/``.xls`` Excel,
+                ``.parquet`` Parquet, ``.json`` JSON, anything else CSV.
 
         Returns:
             str: The rendered table, or a status line when ``out`` is used.
         """
         if out is not None:
             # Route by extension so ``--out data.xlsx`` writes a real workbook
-            # instead of CSV content under an .xlsx name.
-            writer = (
-                self._wb.to_excel
-                if out.lower().endswith((".xlsx", ".xls"))
-                else self._wb.to_csv
-            )
+            # (etc.) instead of CSV content under the wrong name.
+            low = out.lower()
+            if low.endswith((".xlsx", ".xls")):
+                writer = self._wb.to_excel
+            elif low.endswith(".parquet"):
+                writer = self._wb.to_parquet
+            elif low.endswith(".json"):
+                writer = self._wb.to_json
+            else:
+                writer = self._wb.to_csv
             writer(
                 out,
                 freq=freq,
@@ -1041,10 +1121,16 @@ class _Cli:
                 start=start,
                 end=end,
                 wide=wide,
+                change=change,
             )
             return f"Wrote {out}"
         frame = self._wb.get_prices(
-            freq=freq, commodities=commodities, start=start, end=end, wide=wide
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=wide,
+            change=change,
         )
         return frame.to_string(index=wide)
 
@@ -1056,6 +1142,7 @@ class _Cli:
         start: str | None = None,
         end: str | None = None,
         wide: bool = False,
+        change: str | None = None,
     ) -> str:
         """
         Write prices to a CSV file and report where they went.
@@ -1067,6 +1154,7 @@ class _Cli:
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
 
         Returns:
             str: A status line naming the file written.
@@ -1078,6 +1166,7 @@ class _Cli:
             start=start,
             end=end,
             wide=wide,
+            change=change,
         )
         return f"Wrote {path}"
 
@@ -1089,6 +1178,7 @@ class _Cli:
         start: str | None = None,
         end: str | None = None,
         wide: bool = False,
+        change: str | None = None,
     ) -> str:
         """
         Write prices to an Excel (.xlsx) workbook and report where they went.
@@ -1100,6 +1190,7 @@ class _Cli:
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
 
         Returns:
             str: A status line naming the file written.
@@ -1111,6 +1202,79 @@ class _Cli:
             start=start,
             end=end,
             wide=wide,
+            change=change,
+        )
+        return f"Wrote {path}"
+
+    def to_parquet(
+        self,
+        path: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+        change: str | None = None,
+    ) -> str:
+        """
+        Write prices to a Parquet file and report where they went.
+
+        Args:
+            path (str): Destination ``.parquet`` path.
+            freq (str): Data frequency.
+            commodities (list[str] | None): Commodity filter.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): Return one column per commodity when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
+
+        Returns:
+            str: A status line naming the file written.
+        """
+        self._wb.to_parquet(
+            path,
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=wide,
+            change=change,
+        )
+        return f"Wrote {path}"
+
+    def to_json(
+        self,
+        path: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+        change: str | None = None,
+    ) -> str:
+        """
+        Write prices to a JSON file and report where they went.
+
+        Args:
+            path (str): Destination ``.json`` path.
+            freq (str): Data frequency.
+            commodities (list[str] | None): Commodity filter.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): Return one column per commodity when set.
+            change (str | None): ``mom`` or ``yoy`` for percentage changes.
+
+        Returns:
+            str: A status line naming the file written.
+        """
+        self._wb.to_json(
+            path,
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=wide,
+            change=change,
         )
         return f"Wrote {path}"
 
