@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-08-01
+
 ### Added
 
 - CLI write commands (`to-csv`, `to-excel`, `to-parquet`, `to-json`,
@@ -163,7 +165,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.5.0...v0.6.0
