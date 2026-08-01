@@ -1641,6 +1641,11 @@ def main() -> None:
         worldbank-commodities to-csv prices.csv --freq monthly
         worldbank-commodities update-csv prices.csv --freq monthly
         worldbank-commodities new-observations prices.csv --freq monthly
+
+    Raises:
+        SystemExit: With code 1 after printing a concise message for an expected
+            error (unknown commodity or frequency, changed page layout, malformed
+            CSV); Fire also raises ``SystemExit`` for CLI usage errors.
     """
     # Imported lazily so importing the library does not pull in Fire until the
     # CLI is actually invoked.
