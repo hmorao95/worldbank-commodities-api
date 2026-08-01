@@ -228,6 +228,12 @@ worldbank-commodities update-csv commodities_monthly.csv --freq monthly
 
 # Show what is missing from a CSV without writing it
 worldbank-commodities new-observations commodities_monthly.csv --freq monthly
+
+# Aggregate price indices (Energy, Agriculture, Metals, ...; base 2010=100)
+worldbank-commodities get-indices --freq monthly --indices energy
+
+# Full series definitions from the workbook's Description sheet
+worldbank-commodities describe
 ```
 
 ## Reference
@@ -240,7 +246,10 @@ for a single command, to see this from the CLI.
 | Command | Positional | Options |
 |---|---|---|
 | `list-commodities` | (none) | `--freq` |
+| `list-indices` | (none) | `--freq` |
+| `describe` | (none) | `--freq` |
 | `get-prices` | (none) | `--freq --commodities --start --end --wide --change --out` |
+| `get-indices` | (none) | `--freq --indices --start --end --wide --change --out` |
 | `to-csv` | `PATH` | `--freq --commodities --start --end --wide --change` |
 | `to-excel` | `PATH` | `--freq --commodities --start --end --wide --change` |
 | `to-parquet` | `PATH` | `--freq --commodities --start --end --wide --change` |
@@ -272,7 +281,10 @@ WorldBankCommodities(cache_dir=None, cache_ttl_hours=24.0, timeout=60.0, session
 | Method | Returns |
 |---|---|
 | `list_commodities(freq="monthly")` | DataFrame of `commodity`, `unit` |
+| `list_indices(freq="monthly")` | DataFrame of index names |
+| `describe(freq="monthly")` | Definitions: `group`, `commodity`, `description` |
 | `get_prices(freq="monthly", commodities=None, start=None, end=None, wide=False, change=None)` | Long or wide DataFrame |
+| `get_indices(freq="monthly", indices=None, start=None, end=None, wide=False, change=None)` | Aggregate price indices (base 2010=100) |
 | `to_csv(path, **kwargs)` | Writes CSV; returns the `Path` |
 | `to_excel(path, **kwargs)` | Writes `.xlsx`; returns the `Path` |
 | `to_parquet(path, **kwargs)` | Writes `.parquet`; returns the `Path` |
