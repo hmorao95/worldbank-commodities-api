@@ -10,25 +10,25 @@
 [![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A small, dependency-light Python wrapper around the **World Bank "Pink Sheet"**
+A small, dependency-light Python wrapper around the World Bank "Pink Sheet"
 (Commodity Markets) price data.
 
-The World Bank publishes monthly and annual commodity price series — crude oil,
-natural gas, coal, metals, precious metals, fertilizers, and a broad range of
-agricultural products — as Excel workbooks whose download URLs carry a
-**monthly-changing hash**. This wrapper handles that for you:
+The World Bank publishes monthly and annual commodity price series (crude oil,
+natural gas, coal, metals, fertilizers, and many agricultural products) as Excel
+workbooks whose download URLs carry a hash that changes every month. This
+wrapper handles that for you:
 
-- **Auto-discovers** the current Monthly/Annual workbook URLs from the official
-  [Commodity Markets page](https://www.worldbank.org/en/research/commodity-markets)
-  (no hardcoded links that break every month).
-- **Parses** the awkward multi-row-header sheets into tidy `pandas` DataFrames
-  (long or wide), detecting the units row automatically.
-- **Caches** the raw workbook on disk (24 h TTL) so repeat calls are instant.
-- Exposes **commodity metadata** (name + unit) and simple filtering by
-  commodity name and date range.
+- Auto-discovers the current Monthly/Annual workbook URLs from the official
+  [Commodity Markets page](https://www.worldbank.org/en/research/commodity-markets),
+  so there are no hardcoded links that break every month.
+- Parses the awkward multi-row-header sheets into tidy `pandas` DataFrames (long
+  or wide), detecting the units row automatically.
+- Caches the raw workbook on disk (24 h TTL) so repeat calls are fast.
+- Exposes commodity metadata (name and unit) and filters by commodity name and
+  date range.
 - Cleans the World Bank's "not available" tokens (`…`, `..`) to `NaN`.
 
-No API key required — the data is public.
+No API key required; the data is public.
 
 ## Install
 
@@ -79,8 +79,8 @@ wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=Tr
 wb.update_csv("commodities_monthly.csv", freq="monthly")
 ```
 
-Commodity matching is **case-insensitive substring**, so `commodities=["crude oil"]`
-returns all four crude-oil series.
+Commodity matching is case-insensitive and substring-based, so
+`commodities=["crude oil"]` returns all four crude-oil series.
 
 ## Command line
 
@@ -105,13 +105,14 @@ worldbank-commodities --freq monthly --update --out commodities_monthly.csv
 ## Incremental updates
 
 `update_csv()` (CLI: `--update`) keeps a long-format CSV current without
-re-downloading history into a fresh file each time:
+rewriting the whole file each run:
 
-- **First run** (file missing) writes the full extract.
-- **Later runs** read what's already saved, compare against the latest data, and
-  append **only** rows that are newer than the stored history — both newer dates
-  for existing commodities *and* commodities that weren't extracted before.
-- If nothing is new, the file is left untouched and an empty frame is returned.
+- First run (file missing) writes the full extract.
+- Later runs read what's already saved and upsert on `(commodity, date)`: they
+  append new observations and overwrite any values the World Bank has since
+  revised. That covers newer months for commodities already present and
+  commodities that were not extracted before.
+- If nothing changed, the file is left untouched and an empty frame is returned.
 
 ```python
 new_rows = wb.update_csv("commodities_monthly.csv", freq="monthly")
@@ -124,8 +125,8 @@ are not supported for incremental merging.
 ### Just the delta, in memory
 
 If you keep your data somewhere other than a CSV, `new_observations()` is the
-file-free building block: give it what you already have (a long DataFrame **or**
-a long-CSV path) and it returns only the rows you are missing — newer dates for
+file-free building block. Give it what you already have (a long DataFrame or a
+long-CSV path) and it returns only the rows you are missing: newer dates for
 commodities you track, plus every row of commodities you have never extracted.
 
 ```python
@@ -142,7 +143,7 @@ commented walkthrough (`uv run python examples/incremental.py`).
 
 ## Coverage
 
-71 monthly series back to **1960**, updated monthly. Groups include:
+71 monthly series back to 1960, updated monthly. Groups include:
 
 | Group | Examples |
 |---|---|
@@ -188,6 +189,19 @@ uv run pre-commit run --all-files
 
 CI (`.github/workflows/ci.yml`) runs the same gate on every push and pull
 request.
+
+### Build and publish
+
+Build the sdist and wheel with uv:
+
+```bash
+uv build
+```
+
+Publishing a GitHub release triggers `.github/workflows/publish.yml`, which runs
+`uv build` and `uv publish` to PyPI using Trusted Publishing, so no API token is
+stored in the repo. To publish by hand instead, run `uv publish` with your own
+credentials.
 
 ## Changelog
 
