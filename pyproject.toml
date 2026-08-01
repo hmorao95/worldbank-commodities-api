@@ -195,7 +195,9 @@ ignore-variadic-names = true
 # --------------------------------------------------------------------------- #
 [tool.mypy]
 files = ["src", "tests"]
-python_version = "3.10"
+# Target the interpreter mypy runs under (3.10 on CI via the lock, newer
+# locally) rather than a hard 3.10 pin. A fixed 3.10 target makes mypy reject
+# PEP 695 `type` syntax that recent numpy/pandas stubs use on Python 3.12+.
 pretty = true
 strict = true
 show_error_context = true
