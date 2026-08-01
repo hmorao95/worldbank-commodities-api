@@ -216,10 +216,19 @@ def test_list_commodities(client: WorldBankCommodities) -> None:
 def test_get_prices_long_shape_and_na_dropped(client: WorldBankCommodities) -> None:
     """The long frame has the expected columns and drops NA observations."""
     frame = client.get_prices("monthly")
-    assert list(frame.columns) == ["date", "commodity", "price", "unit"]
+    assert list(frame.columns) == ["date", "mdates", "commodity", "price", "unit"]
     # 3 Brent + 2 gas (first gas value was the NA token and is dropped).
     assert len(frame) == 5
     assert frame["price"].isna().sum() == 0
+
+
+def test_get_prices_has_stata_mdates(client: WorldBankCommodities) -> None:
+    """The long frame carries a Stata-style ``mdates`` id (e.g. ``1960m1``)."""
+    frame = client.get_prices("monthly", commodities="Crude oil, Brent")
+    row = frame[frame["date"] == pd.Timestamp("1960-02-01")]
+    assert row["mdates"].item() == "1960m2"
+    # No zero-padding and a lowercase "m".
+    assert set(frame["mdates"]) == {"1960m1", "1960m2", "1960m3"}
 
 
 def test_get_prices_wide(client: WorldBankCommodities) -> None:
@@ -323,12 +332,16 @@ def test_to_csv_long(client: WorldBankCommodities, tmp_path: Path) -> None:
 
 
 def test_to_excel_long(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_excel`` writes the long extract to an .xlsx workbook."""
+    """``to_excel`` writes the long extract with plain (time-free) dates."""
     path = client.to_excel(tmp_path / "out.xlsx", freq="monthly")
     assert path.exists()
     back = pd.read_excel(path)
     assert "commodity" in back.columns
     assert len(back) == 5
+    # The date cell is a plain calendar day, not a midnight datetime.
+    first = back["date"].iloc[0]
+    assert (first.hour, first.minute, first.second) == (0, 0, 0)
+    assert first == pd.Timestamp("1960-01-01")
 
 
 def test_to_excel_wide(client: WorldBankCommodities, tmp_path: Path) -> None:

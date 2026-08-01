@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Long output now includes an `mdates` column, a Stata-style monthly id such as
+  `1960m1` (lowercase `m`, no zero-padding), for merging with Stata series
+  ([#7](https://github.com/hmorao95/worldbank-commodities/issues/7)).
+
+### Fixed
+
+- `to_excel` writes dates without a time component, so Excel shows `1960-01-01`
+  rather than `1960-01-01 00:00:00`
+  ([#7](https://github.com/hmorao95/worldbank-commodities/issues/7)).
+
 ## [0.3.0] - 2026-08-01
 
 ### Added
