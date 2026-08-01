@@ -13,11 +13,11 @@ CSV/Excel/Parquet/JSON export, plus a python-fire CLI.
 
 Layout:
 
-- `src/worldbank_commodities/` — the package (`core.py` is the whole
+- `src/worldbank_commodities/`: the package (`core.py` is the whole
   implementation; `__init__.py` re-exports; `__main__.py` enables `python -m`).
-- `tests/` — network-mocked pytest suite (no downloads).
-- `examples/`, `scripts/` — helper code, excluded from lint.
-- `outputs/` — default destination for CLI extracts (contents gitignored).
+- `tests/`: network-mocked pytest suite (no downloads).
+- `examples/`, `scripts/`: helper code, excluded from lint.
+- `outputs/`: default destination for CLI extracts (contents gitignored).
 
 ## Setup
 
@@ -54,7 +54,7 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 
 ## Conventions
 
-- **Docstrings**: verbose Google style — a summary line, an explanatory
+- **Docstrings**: verbose Google style: a summary line, an explanatory
   paragraph, then typed `Args:` / `Returns:` / `Raises:` (e.g. `freq (str): ...`).
   Every public and most private functions are documented; `interrogate` and the
   ruff `D`/`DOC` rules enforce this. Comment non-obvious lines.
