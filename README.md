@@ -167,9 +167,14 @@ worldbank-commodities get-prices --freq monthly
 # Extract to a CSV
 worldbank-commodities to-csv prices.csv --freq monthly
 
-# Filtered + wide (commodities takes a JSON-style list)
+# Filtered by one commodity (quote the name so the shell keeps it together)
 worldbank-commodities get-prices --freq monthly \
-    --commodities '["Crude oil, Brent"]' --start 2010-01 --wide --out brent.csv
+    --commodities "Crude oil, Brent" --start 2010-01 --wide --out brent.csv
+
+# Several commodities: pass a list. On Windows cmd wrap it in double quotes
+# and use single quotes inside: --commodities "['Crude oil, Brent', 'Gold']"
+worldbank-commodities get-prices --freq monthly \
+    --commodities "['Crude oil, Brent', 'Natural gas, Europe']" --wide
 
 # Incremental: add new and revised rows to an existing long CSV
 worldbank-commodities update-csv commodities_monthly.csv --freq monthly

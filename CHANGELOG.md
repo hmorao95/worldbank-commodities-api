@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_prices` now accepts a single commodity name as a plain string. Previously
+  a string filter was iterated character-by-character and matched essentially
+  every commodity; a non-matching string now raises `ValueError` as expected
+  ([#1](https://github.com/hmorao95/worldbank-commodities/issues/1)).
+
 ## [0.2.0] - 2026-08-01
 
 ### Changed
