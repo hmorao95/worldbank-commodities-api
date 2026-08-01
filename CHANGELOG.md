@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-08-01
+
 ### Fixed
 
 - `mdates` is now added only for the monthly frequency. On annual data it was a
@@ -113,7 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.2.0...v0.2.1
