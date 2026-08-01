@@ -16,7 +16,6 @@ Layout:
 - `src/worldbank_commodities/`: the package (`core.py` is the whole
   implementation; `__init__.py` re-exports; `__main__.py` enables `python -m`).
 - `tests/`: network-mocked pytest suite (no downloads).
-- `examples/`, `scripts/`: helper code, excluded from lint.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 
 ## Setup
@@ -39,14 +38,13 @@ uv run python -m worldbank_commodities --help
 CI runs exactly these; run them locally first:
 
 ```bash
-uv run python scripts/check_version.py                 # pyproject == CITATION
 uv run ruff check .
 uv run ruff format --check .
 uv run codespell src tests README.md CHANGELOG.md
 uv run deptry src
 uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
 uv run mypy                                             # strict
-uv run pytest
+uv run pytest                                           # also checks pyproject == CITATION
 ```
 
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
@@ -66,7 +64,6 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
   where a duplicate key should raise.
 - **Line length**: formatter targets 88; `E501` allows up to 150.
 - **Imports**: fire is imported lazily inside `main()` on purpose.
-- `examples/` and `scripts/` are excluded from ruff; they may use `print`.
 
 ## Tests
 
