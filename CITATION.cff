@@ -15,6 +15,10 @@ date-released: "2026-08-01"
 license: MIT
 repository-code: "https://github.com/hmorao95/worldbank-commodities"
 url: "https://github.com/hmorao95/worldbank-commodities"
+identifiers:
+  - type: url
+    value: "https://pypi.org/project/worldbank-commodities/"
+    description: "The package on the Python Package Index (PyPI)."
 keywords:
   - world-bank
   - commodities

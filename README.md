@@ -1,6 +1,7 @@
 # worldbank-commodities
 
 [![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
+[![Downloads](https://img.shields.io/pypi/dm/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
 [![CI](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -349,8 +350,8 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *worldbank-commodities* (v0.1.0) [Software].
-> https://github.com/hmorao95/worldbank-commodities
+> Morão, H. (2026). *worldbank-commodities* (v0.5.0) [Software].
+> https://pypi.org/project/worldbank-commodities/
 
 Please also credit the underlying data source, the World Bank Commodity Price
 Data (The Pink Sheet).
