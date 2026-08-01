@@ -111,8 +111,9 @@ wb.get_prices(
 wb.get_prices(freq="annual")  # nominal
 wb.get_prices(freq="annual_real")  # real
 
-# One-liner to CSV
+# One-liner to CSV or Excel
 wb.to_csv("brent.csv", freq="monthly", commodities=["Crude oil, Brent"], wide=True)
+wb.to_excel("brent.xlsx", freq="monthly", commodities=["Crude oil, Brent"], wide=True)
 
 # Incremental update: only append observations newer than what's already saved.
 # First run writes the full history; later runs just tack on the new month(s).
@@ -166,6 +167,9 @@ worldbank-commodities get-prices --freq monthly
 
 # Extract to a CSV
 worldbank-commodities to-csv prices.csv --freq monthly
+
+# Extract to an Excel workbook
+worldbank-commodities to-excel prices.xlsx --freq monthly
 
 # Filtered by one commodity (quote the name so the shell keeps it together)
 worldbank-commodities get-prices --freq monthly \

@@ -878,6 +878,29 @@ class WorldBankCommodities:
         frame.to_csv(path, index=bool(kwargs.get("wide")))
         return path
 
+    def to_excel(self, path: str | Path, **kwargs: Any) -> Path:
+        """
+        Fetch prices and write them to an Excel (.xlsx) workbook in one step.
+
+        The Excel counterpart of :meth:`to_csv`: it forwards its keyword
+        arguments to :meth:`get_prices` and writes the result to a single-sheet
+        workbook using the bundled ``openpyxl`` engine.
+
+        Args:
+            path (str | Path): Destination ``.xlsx`` path.
+            **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
+                (``freq``, ``commodities``, ``start``, ``end``, ``wide``).
+
+        Returns:
+            Path: The path that was written.
+        """
+        frame = self.get_prices(**kwargs)
+        path = Path(path)
+        # Mirror to_csv: keep the date index only for the wide layout, and put the
+        # data on a clearly-named sheet.
+        frame.to_excel(path, index=bool(kwargs.get("wide")), sheet_name="prices")
+        return path
+
 
 def _to_numeric(col: pd.Series) -> pd.Series:
     """
@@ -998,6 +1021,39 @@ class _Cli:
             str: A status line naming the file written.
         """
         self._wb.to_csv(
+            path,
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=wide,
+        )
+        return f"Wrote {path}"
+
+    def to_excel(
+        self,
+        path: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+    ) -> str:
+        """
+        Write prices to an Excel (.xlsx) workbook and report where they went.
+
+        Args:
+            path (str): Destination ``.xlsx`` path.
+            freq (str): Data frequency.
+            commodities (list[str] | None): Commodity filter.
+            start (str | None): Inclusive lower date bound.
+            end (str | None): Inclusive upper date bound.
+            wide (bool): Return one column per commodity when set.
+
+        Returns:
+            str: A status line naming the file written.
+        """
+        self._wb.to_excel(
             path,
             freq=freq,
             commodities=commodities,

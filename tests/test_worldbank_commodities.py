@@ -322,6 +322,22 @@ def test_to_csv_long(client: WorldBankCommodities, tmp_path: Path) -> None:
     assert len(back) == 5
 
 
+def test_to_excel_long(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """``to_excel`` writes the long extract to an .xlsx workbook."""
+    path = client.to_excel(tmp_path / "out.xlsx", freq="monthly")
+    assert path.exists()
+    back = pd.read_excel(path)
+    assert "commodity" in back.columns
+    assert len(back) == 5
+
+
+def test_to_excel_wide(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """``to_excel`` with ``wide`` keeps one column per commodity."""
+    path = client.to_excel(tmp_path / "wide.xlsx", freq="monthly", wide=True)
+    back = pd.read_excel(path)
+    assert "Crude oil, Brent" in back.columns
+
+
 # --------------------------------------------------------------------------- #
 # Incremental update
 # --------------------------------------------------------------------------- #
@@ -611,3 +627,12 @@ def test_cli_get_prices_out_writes(cli: wbc._Cli, tmp_path: Path) -> None:
     assert out.exists()
     assert "Wrote" in msg
     assert "Crude oil, Brent" in pd.read_csv(out).columns
+
+
+def test_cli_to_excel(cli: wbc._Cli, tmp_path: Path) -> None:
+    """The to_excel subcommand writes an .xlsx workbook."""
+    out = tmp_path / "cli.xlsx"
+    msg = fire.Fire(cli, command=["to_excel", str(out), "--freq", "monthly", "--wide"])
+    assert out.exists()
+    assert "Wrote" in msg
+    assert "Crude oil, Brent" in pd.read_excel(out).columns
