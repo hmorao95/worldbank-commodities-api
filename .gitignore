@@ -6,6 +6,10 @@ __pycache__/
 venv/
 .env
 
+# Build artifacts
+dist/
+build/
+
 # Tooling caches / reports
 .pytest_cache/
 .mypy_cache/
