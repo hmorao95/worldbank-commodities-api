@@ -422,8 +422,8 @@ class WorldBankCommodities:
 
         Returns:
             tuple[pd.DataFrame, list[Commodity]]: The parsed long DataFrame
-            (columns ``[date, mdates, commodity, price, unit]``) and the list of
-            commodity metadata for that frequency.
+            (columns ``[date, commodity, price, unit]``, plus ``mdates`` for the
+            monthly frequency) and the list of commodity metadata.
 
         Raises:
             ValueError: If ``freq`` is not a supported frequency.
@@ -451,7 +451,7 @@ class WorldBankCommodities:
         # Slice off the data block and turn its first column into real dates.
         data = raw.iloc[data_row:]
         period = self._parse_period(data.iloc[:, 0], freq)
-        long = self._assemble_long(data, period, commodities, value_cols)
+        long = self._assemble_long(data, period, commodities, value_cols, freq)
 
         # Memoise both the frame and the metadata for subsequent calls.
         self._frame_cache[freq] = long
@@ -500,6 +500,7 @@ class WorldBankCommodities:
         period: pd.Series,
         commodities: list[Commodity],
         value_cols: list[int],
+        freq: str,
     ) -> pd.DataFrame:
         """
         Build the tidy long DataFrame from the parsed data block.
@@ -507,7 +508,9 @@ class WorldBankCommodities:
         Selects the value columns, coerces their contents to numeric (mapping the
         World Bank's "not available" tokens to NaN), attaches the parsed dates,
         then melts the wide block into one row per observation and joins each
-        commodity's unit back on.
+        commodity's unit back on. For the monthly frequency it also adds a
+        Stata-style ``mdates`` id; that column is a monthly concept, so it is
+        omitted for the annual datasets.
 
         Args:
             data (pd.DataFrame): The raw rows below the header, addressed
@@ -518,10 +521,13 @@ class WorldBankCommodities:
                 column order.
             value_cols (list[int]): Positions of the value columns within
                 ``data``.
+            freq (str): The frequency being parsed; ``"monthly"`` adds the
+                ``mdates`` column.
 
         Returns:
             pd.DataFrame: A long DataFrame with columns
-            ``[date, mdates, commodity, price, unit]``.
+            ``[date, commodity, price, unit]``, plus ``mdates`` (after ``date``)
+            for the monthly frequency.
         """
         # Keep only the captured value columns and coerce them to numbers.
         values = data.iloc[:, value_cols].copy()
@@ -546,6 +552,12 @@ class WorldBankCommodities:
         # Join each commodity's unit onto its rows via a name->unit lookup.
         units_map = {c.name: c.unit for c in commodities}
         long["unit"] = long["commodity"].map(units_map)
+
+        if freq != "monthly":
+            # ``mdates`` is a monthly id; on annual data every value would be
+            # "<year>m1", which is misleading, so leave it out entirely.
+            return long[["date", "commodity", "price", "unit"]]
+
         # Add a Stata-style monthly id, e.g. "1960m1" (lowercase m, no padding),
         # derived from the date, for merging with Stata monthly series.
         long["mdates"] = (
@@ -604,7 +616,8 @@ class WorldBankCommodities:
                 as ``start``.
             wide (bool): If ``True``, return a wide table with one column per
                 commodity indexed by date. Otherwise return a tidy long table
-                with columns ``[date, mdates, commodity, price, unit]``.
+                with columns ``[date, commodity, price, unit]`` (plus ``mdates``
+                for the monthly frequency).
 
         Returns:
             pd.DataFrame: The requested prices in long or wide shape.
@@ -814,7 +827,7 @@ class WorldBankCommodities:
 
         Note:
             This operates on the tidy *long* format
-            (``[date, mdates, commodity, price, unit]``); it is not intended for wide
+            (``[date, commodity, price, unit]``); it is not intended for wide
             CSVs, whose incremental merging is ambiguous.
 
         Args:
@@ -998,18 +1011,33 @@ class _Cli:
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
-            out (str | None): If given, write to this CSV path instead of
-                printing.
+            out (str | None): If given, write to this path instead of printing.
+                An ``.xlsx``/``.xls`` extension writes Excel; anything else
+                writes CSV.
 
         Returns:
             str: The rendered table, or a status line when ``out`` is used.
         """
+        if out is not None:
+            # Route by extension so ``--out data.xlsx`` writes a real workbook
+            # instead of CSV content under an .xlsx name.
+            writer = (
+                self._wb.to_excel
+                if out.lower().endswith((".xlsx", ".xls"))
+                else self._wb.to_csv
+            )
+            writer(
+                out,
+                freq=freq,
+                commodities=commodities,
+                start=start,
+                end=end,
+                wide=wide,
+            )
+            return f"Wrote {out}"
         frame = self._wb.get_prices(
             freq=freq, commodities=commodities, start=start, end=end, wide=wide
         )
-        if out is not None:
-            frame.to_csv(out, index=wide)
-            return f"Wrote {len(frame):,} rows -> {out}"
         return frame.to_string(index=wide)
 
     def to_csv(

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `mdates` is now added only for the monthly frequency. On annual data it was a
+  misleading `<year>m1` for every row; annual output omits the column
+  ([#9](https://github.com/hmorao95/worldbank-commodities/issues/9)).
+- CLI `get-prices --out` routes by file extension, so `--out data.xlsx` writes a
+  real Excel workbook instead of CSV content under an `.xlsx` name
+  ([#9](https://github.com/hmorao95/worldbank-commodities/issues/9)).
+
 ## [0.4.0] - 2026-08-01
 
 ### Added
