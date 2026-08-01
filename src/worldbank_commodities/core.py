@@ -51,6 +51,7 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
+import sys  # Writes clean CLI error messages to stderr.
 import time  # Compares the cache file's mtime against the freshness TTL.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
@@ -570,7 +571,7 @@ class WorldBankCommodities:
     def get_prices(
         self,
         freq: str = "monthly",
-        commodities: Iterable[str] | None = None,
+        commodities: str | Iterable[str] | None = None,
         start: str | None = None,
         end: str | None = None,
         wide: bool = False,
@@ -586,10 +587,11 @@ class WorldBankCommodities:
         Args:
             freq (str): ``"monthly"``, ``"annual"`` (nominal) or
                 ``"annual_real"`` (inflation-adjusted).
-            commodities (Iterable[str] | None): Commodity names to keep (see
-                :meth:`list_commodities`). Matching is case-insensitive and
-                substring-based, so ``"crude oil"`` returns all four crude-oil
-                series. ``None`` returns every commodity.
+            commodities (str | Iterable[str] | None): Commodity name(s) to keep
+                (see :meth:`list_commodities`). A single name may be passed as a
+                plain string. Matching is case-insensitive and substring-based,
+                so ``"crude oil"`` returns all four crude-oil series. ``None``
+                returns every commodity.
             start (str | None): Inclusive lower date bound in any format pandas
                 understands (e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``).
             end (str | None): Inclusive upper date bound, same accepted formats
@@ -609,6 +611,11 @@ class WorldBankCommodities:
 
         # Optional case-insensitive substring filter on the commodity name.
         if commodities is not None:
+            # Accept a single commodity name given as a plain string, not only an
+            # iterable of names. Without this a bare ``"crude oil"`` would be
+            # iterated character-by-character and match essentially everything.
+            if isinstance(commodities, str):
+                commodities = [commodities]
             wanted = [c.lower() for c in commodities]
             mask = (
                 out["commodity"]
@@ -1078,7 +1085,14 @@ def main() -> None:
     # CLI is actually invoked.
     import fire
 
-    fire.Fire(_Cli, name="worldbank-commodities")
+    try:
+        fire.Fire(_Cli, name="worldbank-commodities")
+    except (ValueError, RuntimeError) as exc:
+        # Turn expected, user-facing errors (an unknown commodity or frequency,
+        # a changed page layout, a malformed CSV) into a concise message rather
+        # than dumping a full Python traceback on the user.
+        print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print]
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
