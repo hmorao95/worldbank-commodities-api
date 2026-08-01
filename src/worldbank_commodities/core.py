@@ -36,7 +36,6 @@ Command line:
 
 from __future__ import annotations
 
-import argparse
 import io
 import re
 import time
@@ -712,109 +711,113 @@ def _to_numeric(col: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------------- #
 # CLI
 # ---------------------------------------------------------------------- #
-def _build_parser() -> argparse.ArgumentParser:
-    """Build the ``argparse`` parser for the command-line interface.
+class _Cli:
+    """Command-line facade over :class:`WorldBankCommodities`.
 
-    Returns:
-        A configured :class:`argparse.ArgumentParser`.
+    `python-fire <https://github.com/google/python-fire>`_ turns each method
+    here into a subcommand and each parameter into a flag, so the CLI mirrors
+    the library without any hand-written argument parsing. Methods return
+    display-ready text (or a status line) so Fire prints results cleanly rather
+    than introspecting the returned DataFrame.
     """
-    p = argparse.ArgumentParser(
-        description="Extract World Bank Pink Sheet commodity price data.",
-    )
-    p.add_argument(
-        "--freq",
-        default="monthly",
-        choices=["monthly", "annual", "annual_real"],
-        help="Data frequency (default: monthly).",
-    )
-    p.add_argument(
-        "--list",
-        action="store_true",
-        help="List available commodities and exit.",
-    )
-    p.add_argument(
-        "--commodity",
-        action="append",
-        dest="commodities",
-        metavar="NAME",
-        help="Commodity filter (repeatable, substring match).",
-    )
-    p.add_argument("--start", help="Start date, e.g. 2000-01.")
-    p.add_argument("--end", help="End date, e.g. 2024-12.")
-    p.add_argument(
-        "--wide", action="store_true", help="Wide format (one column per commodity)."
-    )
-    p.add_argument("--out", help="Write result to this CSV path.")
-    p.add_argument(
-        "--update",
-        action="store_true",
-        help="Incremental mode: append only observations newer than those "
-        "already in --out (long format). Requires --out.",
-    )
-    p.add_argument(
-        "--no-cache", action="store_true", help="Disable on-disk workbook cache."
-    )
-    return p
+
+    def __init__(self) -> None:
+        """Initialise the CLI with a default client."""
+        self._wb = WorldBankCommodities()
+
+    def list_commodities(self, freq: str = "monthly") -> str:
+        """List the available commodities and their units."""
+        return self._wb.list_commodities(freq).to_string(index=False)
+
+    def get_prices(
+        self,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+        out: str | None = None,
+    ) -> str:
+        """Fetch prices; print them, or write them to ``out`` if given."""
+        frame = self._wb.get_prices(
+            freq=freq, commodities=commodities, start=start, end=end, wide=wide
+        )
+        if out is not None:
+            frame.to_csv(out, index=wide)
+            return f"Wrote {len(frame):,} rows -> {out}"
+        return frame.to_string(index=wide)
+
+    def to_csv(
+        self,
+        path: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        wide: bool = False,
+    ) -> str:
+        """Write prices to a CSV file and report the row count."""
+        self._wb.to_csv(
+            path,
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=wide,
+        )
+        return f"Wrote {path}"
+
+    def update_csv(
+        self,
+        path: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> str:
+        """Incrementally update a long-format CSV; report rows added or revised."""
+        changed = self._wb.update_csv(
+            path, freq=freq, commodities=commodities, start=start, end=end
+        )
+        return f"Wrote {len(changed):,} new/revised rows -> {path}"
+
+    def new_observations(
+        self,
+        existing: str,
+        freq: str = "monthly",
+        commodities: list[str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        include_revisions: bool = True,
+    ) -> str:
+        """Print the rows missing from an existing long-format CSV."""
+        missing = self._wb.new_observations(
+            existing,
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            include_revisions=include_revisions,
+        )
+        return missing.to_string(index=False)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the command-line interface.
+def main() -> None:
+    """Run the Fire-generated command-line interface.
 
-    Args:
-        argv: Optional argument list (defaults to ``sys.argv`` when ``None``),
-            which makes the entry point straightforward to unit-test.
+    Every method of :class:`_Cli` becomes a subcommand and its parameters
+    become flags, generated automatically by Fire. For example::
 
-    Returns:
-        A process exit code (``0`` on success).
+        worldbank-commodities list_commodities --freq monthly
+        worldbank-commodities get_prices --freq monthly --wide
+        worldbank-commodities to_csv prices.csv --freq monthly
+        worldbank-commodities update_csv prices.csv --freq monthly
+        worldbank-commodities new_observations prices.csv --freq monthly
     """
-    args = _build_parser().parse_args(argv)
-    wb = (
-        WorldBankCommodities(cache_dir=None)
-        if args.no_cache
-        else WorldBankCommodities()
-    )
+    import fire
 
-    # `--list` is a terminal action: print the catalog and stop.
-    if args.list:
-        catalog = wb.list_commodities(freq=args.freq)
-        with pd.option_context("display.max_rows", None, "display.width", 120):
-            print(catalog.to_string(index=False))  # ruff: ignore[print]
-        return 0
-
-    # Incremental mode: only append observations newer than what's on disk.
-    if args.update:
-        if not args.out:
-            _build_parser().error("--update requires --out")
-        new_rows = wb.update_csv(
-            args.out,
-            freq=args.freq,
-            commodities=args.commodities,
-            start=args.start,
-            end=args.end,
-        )
-        print(  # ruff: ignore[print]
-            f"Wrote {len(new_rows):,} new/revised rows -> {args.out}"
-        )
-        return 0
-
-    frame = wb.get_prices(
-        freq=args.freq,
-        commodities=args.commodities,
-        start=args.start,
-        end=args.end,
-        wide=args.wide,
-    )
-
-    # Either persist to CSV or pretty-print a preview to stdout.
-    if args.out:
-        path = Path(args.out)
-        frame.to_csv(path, index=args.wide)
-        print(f"Wrote {len(frame):,} rows -> {path}")  # ruff: ignore[print]
-    else:
-        with pd.option_context("display.max_rows", 40, "display.width", 140):
-            print(frame)  # ruff: ignore[print]
-    return 0
+    fire.Fire(_Cli, name="worldbank-commodities")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

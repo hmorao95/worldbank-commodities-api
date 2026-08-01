@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The command-line interface is now generated from the library with
+  [python-fire](https://github.com/google/python-fire): each operation is a
+  subcommand (`list-commodities`, `get-prices`, `to-csv`, `update-csv`,
+  `new-observations`) with flags derived from the method signatures, replacing
+  the hand-written argparse flags. **Breaking**: `--list`, `--out`, `--update`
+  and the other old flags are gone; see the README for the new syntax.
+
+### Fixed
+
+- Removed the fixed mypy `python_version = "3.10"` so recent numpy/pandas stubs
+  that use PEP 695 `type` syntax type-check on Python 3.12+.
+
 ## [0.1.0] - 2026-08-01
 
 ### Added

@@ -59,10 +59,10 @@ cd worldbank-commodities
 uv sync
 
 # 3. See what commodities are available
-uv run worldbank-commodities --list
+uv run worldbank-commodities list-commodities
 
 # 4. Save every monthly price series to a CSV you can open in Excel
-uv run worldbank-commodities --freq monthly --out prices.csv
+uv run worldbank-commodities to-csv prices.csv --freq monthly
 ```
 
 That is it. `prices.csv` now holds one row per `date, commodity, price, unit`.
@@ -134,12 +134,16 @@ What the options mean:
 
 ## Command line
 
-Installing the package exposes a `worldbank-commodities` console script. Inside a
-uv project the script lives in `.venv`, so call it with `uv run` (or activate the
-venv first). `python -m worldbank_commodities` works too:
+The CLI is generated from the library with
+[python-fire](https://github.com/google/python-fire): each method becomes a
+subcommand and each parameter becomes a flag, so there is no separate set of
+options to learn. Run `worldbank-commodities --help` to see them all.
+
+Inside a uv project the console script lives in `.venv`, so call it with `uv run`
+(or activate the venv first). `python -m worldbank_commodities` works too:
 
 ```bash
-uv run worldbank-commodities --list
+uv run worldbank-commodities list-commodities
 ```
 
 To make the command available everywhere (outside this project, on your PATH),
@@ -147,7 +151,7 @@ install it as a uv tool once:
 
 ```bash
 uv tool install .
-worldbank-commodities --list
+worldbank-commodities list-commodities
 ```
 
 The examples below use the bare command; prefix them with `uv run` if you have
@@ -155,17 +159,23 @@ not installed the tool globally.
 
 ```bash
 # List every commodity and its unit
-worldbank-commodities --list
+worldbank-commodities list-commodities
 
-# Extract everything to a CSV
-worldbank-commodities --freq monthly --out prices.csv
+# Print a table to the terminal
+worldbank-commodities get-prices --freq monthly
 
-# Filtered + wide
-worldbank-commodities --freq monthly \
-    --commodity "Crude oil, Brent" --start 2010-01 --wide --out brent.csv
+# Extract to a CSV
+worldbank-commodities to-csv prices.csv --freq monthly
 
-# Incremental: append only new observations to an existing long CSV
-worldbank-commodities --freq monthly --update --out commodities_monthly.csv
+# Filtered + wide (commodities takes a JSON-style list)
+worldbank-commodities get-prices --freq monthly \
+    --commodities '["Crude oil, Brent"]' --start 2010-01 --wide --out brent.csv
+
+# Incremental: add new and revised rows to an existing long CSV
+worldbank-commodities update-csv commodities_monthly.csv --freq monthly
+
+# Show what is missing from a CSV without writing it
+worldbank-commodities new-observations commodities_monthly.csv --freq monthly
 ```
 
 ## Incremental updates

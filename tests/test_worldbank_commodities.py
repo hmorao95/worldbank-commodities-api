@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING
 
+import fire
 import pandas as pd
 import pytest
 
@@ -93,6 +94,14 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodit
     # Replace the network+cache layer with our in-memory workbooks.
     monkeypatch.setattr(WorldBankCommodities, "_download_workbook", _fake_download)
     return wb
+
+
+@pytest.fixture
+def cli(client: WorldBankCommodities) -> wbc._Cli:
+    """The Fire CLI facade, bound to the mocked client."""
+    facade = wbc._Cli()
+    facade._wb = client  # swap the real client for the offline mock
+    return facade
 
 
 # --------------------------------------------------------------------------- #
@@ -497,27 +506,20 @@ def test_update_csv_rejects_wide_file(
         client.update_csv(path, freq="monthly")
 
 
-def test_cli_update_requires_out(
-    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """``--update`` without ``--out`` exits with an argparse error."""
-    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
-    with pytest.raises(SystemExit):
-        wbc.main(["--update", "--freq", "monthly"])
-
-
-def test_cli_update(
-    client: WorldBankCommodities,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """``--update`` reports how many new rows were appended."""
-    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
+def test_cli_update_csv(cli: wbc._Cli, tmp_path: Path) -> None:
+    """The update_csv subcommand writes the file and reports the count."""
     out = tmp_path / "prices.csv"
-    rc = wbc.main(["--update", "--freq", "monthly", "--out", str(out)])
-    assert rc == 0
-    assert "Wrote 5 new/revised rows" in capsys.readouterr().out
+    msg = fire.Fire(cli, command=["update_csv", str(out), "--freq", "monthly"])
+    assert out.exists()
+    assert "5 new/revised rows" in msg
+
+
+def test_cli_new_observations(cli: wbc._Cli, tmp_path: Path) -> None:
+    """The new_observations subcommand prints the missing rows."""
+    have = tmp_path / "have.csv"
+    cli._wb.get_prices("monthly").iloc[:1].to_csv(have, index=False)
+    out = fire.Fire(cli, command=["new_observations", str(have), "--freq", "monthly"])
+    assert "Crude oil, Brent" in out or "Natural gas, Europe" in out
 
 
 # --------------------------------------------------------------------------- #
@@ -547,29 +549,34 @@ def test_disk_cache_avoids_second_http_hit(
     assert calls["n"] == 1
 
 
-def test_cli_list(
-    client: WorldBankCommodities,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """``--list`` prints the commodity catalog."""
-    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
-    rc = wbc.main(["--list", "--freq", "monthly"])
-    out = capsys.readouterr().out
-    assert rc == 0
+def test_cli_list_commodities(cli: wbc._Cli) -> None:
+    """The list_commodities subcommand prints the catalog."""
+    out = fire.Fire(cli, command=["list_commodities", "--freq", "monthly"])
     assert "Crude oil, Brent" in out
 
 
-def test_cli_writes_csv(
-    client: WorldBankCommodities,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """``--out`` with ``--wide`` writes a wide CSV to disk."""
-    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda *a, **k: client)
+def test_cli_get_prices_prints(cli: wbc._Cli) -> None:
+    """get_prices prints a table containing the requested series."""
+    out = fire.Fire(
+        cli,
+        command=[
+            "get_prices",
+            "--freq",
+            "monthly",
+            "--commodities",
+            '["Crude oil, Brent"]',
+        ],
+    )
+    assert "Crude oil, Brent" in out
+
+
+def test_cli_get_prices_out_writes(cli: wbc._Cli, tmp_path: Path) -> None:
+    """get_prices --out writes a wide CSV and reports the row count."""
     out = tmp_path / "cli.csv"
-    rc = wbc.main(["--freq", "monthly", "--wide", "--out", str(out)])
-    assert rc == 0
+    msg = fire.Fire(
+        cli,
+        command=["get_prices", "--freq", "monthly", "--wide", "--out", str(out)],
+    )
     assert out.exists()
-    frame = pd.read_csv(out)
-    assert "Crude oil, Brent" in frame.columns
+    assert "Wrote" in msg
+    assert "Crude oil, Brent" in pd.read_csv(out).columns
