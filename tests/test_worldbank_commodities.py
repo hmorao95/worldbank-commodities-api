@@ -231,6 +231,13 @@ def test_get_prices_has_stata_mdates(client: WorldBankCommodities) -> None:
     assert set(frame["mdates"]) == {"1960m1", "1960m2", "1960m3"}
 
 
+def test_annual_has_no_mdates(client: WorldBankCommodities) -> None:
+    """``mdates`` is a monthly concept, so annual output omits it."""
+    frame = client.get_prices("annual")
+    assert "mdates" not in frame.columns
+    assert list(frame.columns) == ["date", "commodity", "price", "unit"]
+
+
 def test_get_prices_wide(client: WorldBankCommodities) -> None:
     """Wide output has one column per commodity and surfaces NA as NaN."""
     wide = client.get_prices("monthly", wide=True)
@@ -640,6 +647,18 @@ def test_cli_get_prices_out_writes(cli: wbc._Cli, tmp_path: Path) -> None:
     assert out.exists()
     assert "Wrote" in msg
     assert "Crude oil, Brent" in pd.read_csv(out).columns
+
+
+def test_cli_get_prices_out_xlsx_writes_excel(cli: wbc._Cli, tmp_path: Path) -> None:
+    """get_prices --out with an .xlsx name writes a real Excel workbook."""
+    out = tmp_path / "cli.xlsx"
+    fire.Fire(
+        cli,
+        command=["get_prices", "--freq", "monthly", "--wide", "--out", str(out)],
+    )
+    assert out.exists()
+    # read_excel only succeeds on a genuine workbook, not CSV bytes.
+    assert "Crude oil, Brent" in pd.read_excel(out).columns
 
 
 def test_cli_to_excel(cli: wbc._Cli, tmp_path: Path) -> None:
