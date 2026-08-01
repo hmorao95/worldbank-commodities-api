@@ -30,6 +30,20 @@ wrapper handles that for you:
 
 No API key required; the data is public.
 
+## Coverage
+
+71 monthly series back to 1960, updated monthly. Groups include:
+
+| Group | Examples |
+|---|---|
+| Energy | Crude oil (average/Brent/Dubai/WTI), coal, natural gas (US/Europe/LNG Japan) |
+| Metals & precious | Aluminum, copper, iron ore, nickel, zinc, tin, lead, gold, silver, platinum |
+| Fertilizers | Phosphate rock, DAP, TSP, urea, potassium chloride |
+| Agriculture | Grains, vegetable oils & oilseeds, cocoa/coffee/tea, meat, sugar, cotton, rubber, timber |
+
+Series flagged `**` by the World Bank have methodology/source breaks; see the
+`Description` sheet in the source workbook.
+
 ## Quickstart
 
 New to Python tooling? These four steps take you from nothing to a spreadsheet
@@ -276,20 +290,6 @@ missing = wb.new_observations(have, freq="monthly", include_revisions=False)
 
 See [`examples/incremental.py`](examples/incremental.py) for a runnable,
 commented walkthrough (`uv run python examples/incremental.py`).
-
-## Coverage
-
-71 monthly series back to 1960, updated monthly. Groups include:
-
-| Group | Examples |
-|---|---|
-| Energy | Crude oil (average/Brent/Dubai/WTI), coal, natural gas (US/Europe/LNG Japan) |
-| Metals & precious | Aluminum, copper, iron ore, nickel, zinc, tin, lead, gold, silver, platinum |
-| Fertilizers | Phosphate rock, DAP, TSP, urea, potassium chloride |
-| Agriculture | Grains, vegetable oils & oilseeds, cocoa/coffee/tea, meat, sugar, cotton, rubber, timber |
-
-Series flagged `**` by the World Bank have methodology/source breaks; see the
-`Description` sheet in the source workbook.
 
 ## Development
 
