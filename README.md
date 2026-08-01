@@ -190,9 +190,57 @@ worldbank-commodities update-csv commodities_monthly.csv --freq monthly
 worldbank-commodities new-observations commodities_monthly.csv --freq monthly
 ```
 
+## Reference
+
+Run `worldbank-commodities --help`, or `worldbank-commodities <command> --help`
+for a single command, to see this from the CLI.
+
+### CLI commands
+
+| Command | Positional | Options |
+|---|---|---|
+| `list-commodities` | (none) | `--freq` |
+| `get-prices` | (none) | `--freq --commodities --start --end --wide --out` |
+| `to-csv` | `PATH` | `--freq --commodities --start --end --wide` |
+| `to-excel` | `PATH` | `--freq --commodities --start --end --wide` |
+| `update-csv` | `PATH` | `--freq --commodities --start --end` |
+| `new-observations` | `EXISTING` | `--freq --commodities --start --end --include-revisions` |
+
+For `get-prices`, `--out` writes CSV, or Excel when the path ends in `.xlsx`;
+without `--out` it prints a table.
+
+### Options
+
+| Option | Values | Meaning |
+|---|---|---|
+| `--freq` | `monthly` (default), `annual`, `annual_real` | Dataset: nominal monthly, nominal annual, or real (deflated) annual. |
+| `--commodities` | name or list of names | Case-insensitive substring filter. Omit for all. A single name is a plain string; several use a list (see Windows quoting above). |
+| `--start`, `--end` | e.g. `2000-01`, `2000` | Inclusive date bounds. |
+| `--wide` | flag | One column per commodity indexed by date (plus a leading `mdates` column for monthly). Default is long: one row per observation. |
+| `--include-revisions` | flag (default on) | For `new-observations`: also return values the World Bank has since revised, not only unseen rows. |
+
+### Python API
+
+```python
+WorldBankCommodities(cache_dir=None, cache_ttl_hours=24.0, timeout=60.0, session=None)
+```
+
+| Method | Returns |
+|---|---|
+| `list_commodities(freq="monthly")` | DataFrame of `commodity`, `unit` |
+| `get_prices(freq="monthly", commodities=None, start=None, end=None, wide=False)` | Long or wide DataFrame |
+| `to_csv(path, **kwargs)` | Writes CSV; returns the `Path` |
+| `to_excel(path, **kwargs)` | Writes `.xlsx`; returns the `Path` |
+| `update_csv(path, freq="monthly", commodities=None, start=None, end=None)` | Upserts the CSV; returns the added/revised rows |
+| `new_observations(existing, freq="monthly", commodities=None, start=None, end=None, include_revisions=True)` | Rows missing from `existing` (DataFrame or CSV path) |
+
+`to_csv`/`to_excel` forward `**kwargs` to `get_prices` (`freq`, `commodities`,
+`start`, `end`, `wide`). The long output columns are `[date, commodity, price,
+unit]`, plus `mdates` for the monthly frequency.
+
 ## Incremental updates
 
-`update_csv()` (CLI: `--update`) keeps a long-format CSV current without
+`update_csv()` (CLI: `update-csv`) keeps a long-format CSV current without
 rewriting the whole file each run:
 
 - First run (file missing) writes the full extract.
