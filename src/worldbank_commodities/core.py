@@ -1298,6 +1298,28 @@ class _Cli:
         return self._wb.describe(freq).to_string(index=False)
 
     @staticmethod
+    def _resolve_out(path: str) -> str:
+        """
+        Route a bare filename into the ``outputs/`` folder.
+
+        A path with no directory part (e.g. ``prices.csv``) is written under
+        ``outputs/`` (created if needed); a path that already has a directory,
+        relative or absolute, is returned unchanged.
+
+        Args:
+            path (str): The user-supplied destination path.
+
+        Returns:
+            str: The resolved path to write to.
+        """
+        candidate = Path(path)
+        if candidate.parent == Path():
+            outputs = Path("outputs")
+            outputs.mkdir(exist_ok=True)
+            return str(outputs / candidate.name)
+        return path
+
+    @staticmethod
     def _write(frame: pd.DataFrame, out: str, wide: bool, sheet: str) -> None:
         """
         Write a frame to ``out``, choosing the format from its extension.
@@ -1361,6 +1383,7 @@ class _Cli:
         )
         if out is None:
             return frame.to_string(index=wide)
+        out = self._resolve_out(out)
         self._write(frame, out, wide, "indices")
         return f"Wrote {out}"
 
@@ -1393,6 +1416,7 @@ class _Cli:
             str: The rendered table, or a status line when ``out`` is used.
         """
         if out is not None:
+            out = self._resolve_out(out)
             # Route by extension so ``--out data.xlsx`` writes a real workbook
             # (etc.) instead of CSV content under the wrong name.
             low = out.lower()
@@ -1449,6 +1473,7 @@ class _Cli:
         Returns:
             str: A status line naming the file written.
         """
+        path = self._resolve_out(path)
         self._wb.to_csv(
             path,
             freq=freq,
@@ -1485,6 +1510,7 @@ class _Cli:
         Returns:
             str: A status line naming the file written.
         """
+        path = self._resolve_out(path)
         self._wb.to_excel(
             path,
             freq=freq,
@@ -1521,6 +1547,7 @@ class _Cli:
         Returns:
             str: A status line naming the file written.
         """
+        path = self._resolve_out(path)
         self._wb.to_parquet(
             path,
             freq=freq,
@@ -1557,6 +1584,7 @@ class _Cli:
         Returns:
             str: A status line naming the file written.
         """
+        path = self._resolve_out(path)
         self._wb.to_json(
             path,
             freq=freq,
@@ -1589,6 +1617,7 @@ class _Cli:
         Returns:
             str: A status line with the number of rows added or revised.
         """
+        path = self._resolve_out(path)
         changed = self._wb.update_csv(
             path, freq=freq, commodities=commodities, start=start, end=end
         )
