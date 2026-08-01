@@ -393,7 +393,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *worldbank-commodities* (v0.5.0) [Software].
+> Morão, H. (2026). *worldbank-commodities* (v0.7.0) [Software].
 > https://pypi.org/project/worldbank-commodities/
 
 Please also credit the underlying data source, the World Bank Commodity Price
