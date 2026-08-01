@@ -386,7 +386,9 @@ credentials.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
+See [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format) or the
+[GitHub releases](https://github.com/hmorao95/worldbank-commodities/releases)
+for per-version notes.
 
 ## Citation
 
