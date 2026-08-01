@@ -157,7 +157,6 @@ ignore = [
     "FBT002", # Boolean default positional argument in function definition
     "COM812", # conflict with using ruff-format
     "ISC001", # conflict with using ruff-format
-    "TRY003", # long messages outside the exception class
     # Keep short rule codes (not names) in the selectors above; disable by name
     # to avoid this rule flagging its own code entry.
     "rule-codes-in-selectors",
@@ -166,11 +165,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "ARG001", # Unused function argument
-    "ARG005", # Unused lambda argument
     "S101",   # Use of `assert` detected
     "SLF001", # Private member accessed
     "PLR2004",# Magic value used in comparison
-    "PLC2701",# Private name import from external module
 ]
 
 [tool.ruff.lint.pylint]
