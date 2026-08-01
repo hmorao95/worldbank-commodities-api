@@ -239,14 +239,23 @@ def test_annual_has_no_mdates(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_wide(client: WorldBankCommodities) -> None:
-    """Wide output has one column per commodity and surfaces NA as NaN."""
+    """Wide output has an mdates column then one column per commodity."""
     wide = client.get_prices("monthly", wide=True)
-    assert list(wide.columns) == ["Crude oil, Brent", "Natural gas, Europe"]
+    assert list(wide.columns) == ["mdates", "Crude oil, Brent", "Natural gas, Europe"]
     assert wide.index.name == "date"
+    # mdates mirrors the row's date in Stata monthly form.
+    assert wide.loc[pd.Timestamp("1960-02-01"), "mdates"] == "1960m2"
     assert wide.loc[pd.Timestamp("1960-01-01"), "Crude oil, Brent"] == pytest.approx(
         10.0
     )
     assert pd.isna(wide.loc[pd.Timestamp("1960-01-01"), "Natural gas, Europe"])
+
+
+def test_get_prices_wide_annual_has_no_mdates(client: WorldBankCommodities) -> None:
+    """Annual wide output has only commodity columns (no mdates)."""
+    wide = client.get_prices("annual", wide=True)
+    assert "mdates" not in wide.columns
+    assert list(wide.columns) == ["Crude oil, Brent", "Natural gas, Europe"]
 
 
 def test_get_prices_wide_raises_on_duplicate_keys() -> None:
