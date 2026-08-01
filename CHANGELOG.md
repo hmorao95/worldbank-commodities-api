@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Wide output now includes a leading `mdates` column (monthly frequency only),
+  so wide CSV/Excel extracts also carry the Stata monthly id
+  ([#11](https://github.com/hmorao95/worldbank-commodities/issues/11)).
+
 ## [0.4.1] - 2026-08-01
 
 ### Fixed

@@ -614,10 +614,11 @@ class WorldBankCommodities:
                 understands (e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``).
             end (str | None): Inclusive upper date bound, same accepted formats
                 as ``start``.
-            wide (bool): If ``True``, return a wide table with one column per
-                commodity indexed by date. Otherwise return a tidy long table
-                with columns ``[date, commodity, price, unit]`` (plus ``mdates``
-                for the monthly frequency).
+            wide (bool): If ``True``, return a wide table indexed by date with
+                one column per commodity (plus a leading ``mdates`` column for
+                the monthly frequency). Otherwise return a tidy long table with
+                columns ``[date, commodity, price, unit]`` (plus ``mdates`` for
+                the monthly frequency).
 
         Returns:
             pd.DataFrame: The requested prices in long or wide shape.
@@ -666,8 +667,15 @@ class WorldBankCommodities:
         # then raises loudly instead of being silently averaged away.
         pivoted = out.pivot(  # ruff: ignore[pandas-use-of-dot-pivot-or-unstack]
             index="date", columns="commodity", values="price"
-        )
-        return pivoted.sort_index()
+        ).sort_index()
+        # Carry the Stata monthly id into the wide layout too, as the first
+        # column. Only the long monthly output has ``mdates``, so mirror that
+        # here and leave annual wide output without it.
+        if "mdates" in out.columns:
+            idx = pd.DatetimeIndex(pivoted.index)
+            mdates = [f"{d.year}m{d.month}" for d in idx]
+            pivoted.insert(0, "mdates", mdates)
+        return pivoted
 
     @staticmethod
     def _coerce_long(existing: pd.DataFrame | str | Path) -> pd.DataFrame:

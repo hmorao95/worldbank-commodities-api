@@ -68,7 +68,7 @@ uv run worldbank-commodities to-csv prices.csv --freq monthly
 That is it. `prices.csv` now holds one row per observation
 (`date, mdates, commodity, price, unit`). `mdates` is a Stata-style monthly id
 such as `1960m1`, handy for merging with Stata time series; it is added only for
-the monthly frequency.
+the monthly frequency (in both long and wide output).
 
 > Note: the `worldbank-commodities` command lives inside the project's `.venv`,
 > which is why each command starts with `uv run`. If you skip `uv run` and get
