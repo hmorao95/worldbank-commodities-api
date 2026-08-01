@@ -80,6 +80,31 @@ uv run worldbank-commodities list-commodities
 uv run worldbank-commodities to-csv prices.csv --freq monthly
 ```
 
+From there, the same commands take options to narrow or reshape the data:
+
+```bash
+# Save to Excel instead of CSV
+uv run worldbank-commodities to-excel prices.xlsx --freq monthly
+
+# Just one commodity (case-insensitive, matches on any part of the name)
+uv run worldbank-commodities to-csv brent.csv --freq monthly --commodities "Crude oil, Brent"
+
+# A date range, one column per commodity (wide)
+uv run worldbank-commodities to-csv oil.csv --freq monthly \
+    --commodities "crude oil" --start 2000-01 --end 2024-12 --wide
+
+# Annual, real (inflation-adjusted) prices instead of nominal monthly
+uv run worldbank-commodities to-csv real.csv --freq annual_real
+
+# Keep an existing file current: add only new and revised rows
+uv run worldbank-commodities update-csv prices.csv --freq monthly
+
+# See every command and flag
+uv run worldbank-commodities --help
+```
+
+See [Reference](#reference) for the full list of commands and options.
+
 That is it. `prices.csv` now holds one row per observation
 (`date, mdates, commodity, price, unit`). `mdates` is a Stata-style monthly id
 such as `1960m1`, handy for merging with Stata time series; it is added only for
