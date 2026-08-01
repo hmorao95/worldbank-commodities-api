@@ -112,6 +112,7 @@ select = [
     "C90",    # cognitive complexity
     "COM",    # flake8-commas
     "D",      # pydocstyle
+    "DOC",    # pydoclint (docstring Returns/Raises match the code)
     "DTZ",    # flake8-datetimez
     "E",      # pycodestyle errors
     "EM",     # flake8-errmsg
@@ -135,6 +136,7 @@ select = [
     "PGH",    # pygrep-hooks
     "PIE",    # flake8-pie
     "PL",     # pylint
+    "PT",     # flake8-pytest-style
     "PTH",    # flake8-use-pathlib
     "PYI",    # flake8-pyi
     "Q",      # flake8-quotes
@@ -145,6 +147,7 @@ select = [
     "SIM",    # flake8-simplify
     "SLF",    # flake8-self
     "SLOT",   # flake8-slots
+    "T10",    # flake8-debugger
     "T20",    # flake8-print
     "TCH",    # flake8-type-checking
     "TID252", # ban relative imports
@@ -160,6 +163,7 @@ ignore = [
     "FBT002", # Boolean default positional argument in function definition
     "COM812", # conflict with using ruff-format
     "ISC001", # conflict with using ruff-format
+    "DOC502", # documented Raises live in the shared _query helper, not inline
     # Keep short rule codes (not names) in the selectors above; disable by name
     # to avoid this rule flagging its own code entry.
     "rule-codes-in-selectors",
@@ -171,6 +175,7 @@ ignore = [
     "S101",   # Use of `assert` detected
     "SLF001", # Private member accessed
     "PLR2004",# Magic value used in comparison
+    "DOC",    # pydoclint: don't burden test helpers/fixtures with it
 ]
 
 [tool.ruff.lint.pylint]
