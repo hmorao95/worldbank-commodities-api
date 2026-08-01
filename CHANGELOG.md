@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-01
+
 ### Changed
 
 - The command-line interface is now generated from the library with
@@ -20,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - Removed the fixed mypy `python_version = "3.10"` so recent numpy/pandas stubs
   that use PEP 695 `type` syntax type-check on Python 3.12+.
+
+### Documentation
+
+- Rewrote module, class, method and inline docstrings/comments in a fuller,
+  fully-explained style (typed Args/Returns/Raises and per-step commentary).
 
 ## [0.1.0] - 2026-08-01
 
@@ -63,5 +70,6 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/worldbank-commodities/releases/tag/v0.1.0

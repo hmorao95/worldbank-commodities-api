@@ -1,4 +1,11 @@
-"""Enable ``python -m worldbank_commodities`` as a CLI entry point."""
+"""
+Module entry point enabling ``python -m worldbank_commodities``.
+
+Running the package as a module simply delegates to
+:func:`worldbank_commodities.core.main`, which launches the Fire-generated
+command-line interface. This mirrors the ``worldbank-commodities`` console
+script installed via the project's entry points.
+"""
 
 from __future__ import annotations
 
