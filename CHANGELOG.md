@@ -7,16 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-### Added
-
-- `new_observations()` — file-free incremental helper: given an already-extracted
-  long DataFrame (or long-CSV path), returns only the rows you are missing
-  (newer dates and never-seen commodities), with an `include_revisions` toggle.
-  It is now the shared building block behind `update_csv()`.
-- `examples/incremental.py` — runnable, inline-commented walkthrough of the
-  incremental extraction scenarios.
-
-## [0.1.0] - 2026-07-31
+## [0.1.0] - 2026-08-01
 
 ### Added
 
@@ -30,13 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv()` — incremental updates that upsert on `(commodity, date)`,
   appending new observations and overwriting values the World Bank later
   revises.
+- `new_observations()` — file-free incremental helper: given an already-extracted
+  long DataFrame (or long-CSV path), returns only the rows you are missing
+  (newer dates and never-seen commodities), with an `include_revisions` toggle.
+  It is the shared building block behind `update_csv()`.
+- `examples/incremental.py` — runnable, inline-commented walkthrough of the
+  incremental extraction scenarios.
 - On-disk caching of the downloaded workbooks (24 h TTL) plus in-process
   memoisation.
 - Command-line interface (`worldbank-commodities` / `python -m
   worldbank_commodities`) with `--list`, `--freq`, `--commodity`, `--start`,
   `--end`, `--wide`, `--out`, `--update` and `--no-cache`.
 - `src/` package layout, `py.typed` marker, and a network-mocked pytest suite
-  (34 tests, 96% coverage).
+  (38 tests, 96% coverage).
 - Tooling: uv project config, strict ruff lint/format, mypy `--strict`,
   deptry, interrogate (docstring coverage), codespell, pre-commit hooks, and a
   GitHub Actions CI workflow.
