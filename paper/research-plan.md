@@ -186,7 +186,8 @@ $\theta^*$ solves $R'(\theta) = 0$. Enforcement works through two channels: it
 deters ($e^*$ falls) and it detects (higher $p$ on the diversion that remains).
 The marginal value of enforcement, $\mathrm{MVE} = c'(\theta^*)$, is estimable
 and answers the operational question: does another euro on marker tests or EMCS
-audits pay for itself.
+audits pay for itself. It is the enforcement elasticity of revenue of Keen and
+Slemrod (2017), specialized to a differentiated fuel excise.
 
 ### 4.6 The bridge to the observable gap
 
@@ -233,8 +234,10 @@ non-declaration margin.
 The estimand $\beta$ needs variation in the tax saving that is plausibly
 unrelated to the noise $\eta$. Four sources:
 
-- **Rate reforms over time.** Annual ISP updates and the CO2 add-on, whose
-  formula is mechanical and tied to the EU allowance price.
+- **Rate reforms over time.** The 2023 fold-in of the road-service contribution
+  into the ISP rate, a large discrete change; the annual CO2 add-on, whose
+  formula is mechanical and tied to the EU allowance price; and the 2022-2024
+  crisis discounts.
 - **The road-diesel to marked-gasoil differential** and reforms to
   marked-gasoil eligibility and control. A difference-in-differences around a
   tightening of eligibility compares diesel, exposed to the differential,
@@ -277,7 +280,10 @@ in hand the paper computes:
 - **The gap confounds evasion with noise $\eta$.** Triangulate the top-down gap
   with bottom-up seizure and inspection counts. Bound $\eta$ with sensitivity
   analysis. Net out legal cross-border refuelling with the Spanish differential
-  and border distance. Control for fleet turnover and efficiency trends.
+  and border distance. Control for fleet turnover and efficiency trends. A
+  Portuguese natural experiment puts diesel cross-border leakage near the
+  Spanish border at 6 to 9 percent of sales after a rate increase (Environmental
+  and Resource Economics, 2024), which anchors that correction.
 - **Enforcement responds to the gap (simultaneity).** Use lagged enforcement and
   instrument it with staffing and budget shocks and with the rollout dates of
   EU-mandated control systems. Those rollouts shift $\theta$ for reasons
@@ -352,8 +358,16 @@ Appendix: proofs, data construction, robustness.
 
 ## Key references
 
+See `literature-and-data.md` for the full sourced review, positioning, and the
+Portuguese institutional evidence. Core anchors:
+
 - Allingham, M. G., and A. Sandmo. 1972. "Income Tax Evasion: A Theoretical
   Analysis." *Journal of Public Economics* 1 (3-4): 323-338.
+- Balios, D., et al. 2026. "Fuel Sector Tax Evasion and Smuggling in the
+  European Union." *International Journal of the Economics of Business* (online
+  first).
+- Keen, M., and J. Slemrod. 2017. "Optimal Tax Administration." *Journal of
+  Public Economics* 152: 133-142.
 - Cremer, H., and F. Gahvari. 1993. "Tax Evasion and Optimal Commodity
   Taxation." *Journal of Public Economics* 50 (2): 261-275.
 - Fisman, R., and S.-J. Wei. 2004. "Tax Rates and Tax Evasion: Evidence from
