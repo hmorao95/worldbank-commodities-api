@@ -1,0 +1,405 @@
+% Theoretical model section for the EJOR-targeted paper
+% "On quantifying and optimizing fuel tax revenue under tax evasion"
+% Standalone-compilable with pdflatex (article class). Move into the
+% elsarticle manuscript later; the mathematics and theorem environments carry over.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm,booktabs}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\Q}{Q}
+\newcommand{\ev}{e}
+\newcommand{\reals}{\mathbb{R}}
+
+\title{A bilevel model of fuel tax revenue optimization under evasion}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{The model}
+\label{sec:model}
+
+The tax and customs authority is the decision maker. It sets per-litre tax
+rates and allocates a fixed enforcement budget across market segments. Fuel
+distributors respond by choosing how much volume to divert out of the taxed
+base. The authority does not observe the diverted volume; it observes an
+aggregate consumption gap that estimates it with noise. The paper treats the
+two tasks the title names, quantifying the diverted volume and optimizing
+revenue, as one problem: a Stackelberg game between the authority and the
+distributors, with the estimated gap as the data that parameterizes the
+authority's program.
+
+We state the game as a bilevel optimization, give a single-level reformulation
+as a mathematical program with equilibrium constraints (MPEC), establish the
+structural properties that make it well posed, and characterize the optimal
+tax and the optimal enforcement allocation. Section~\ref{sec:gap} links the
+observable gap to the model. Section~\ref{sec:ext} states two extensions,
+robust and dynamic.
+
+\subsection{Setup and notation}
+\label{sec:setup}
+
+The market has segments indexed by $i \in \mathcal{I}=\{1,\dots,n\}$. A segment
+is a product and border region combination, for example road diesel entering
+through a given land crossing. Each segment has an exogenous potential taxable
+throughput $\Q_i>0$, in litres. Table~\ref{tab:notation} collects the notation.
+
+\begin{table}[t]
+\centering
+\caption{Notation.}
+\label{tab:notation}
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning \\
+\midrule
+$\Q_i$ & potential taxable throughput of segment $i$ (litres) \\
+$\tau_i$ & per-litre tax on segment $i$ (ISP, or ISP plus VAT on the non-declaration channel) \\
+$g_i$ & per-litre private saving from evading in segment $i$ \\
+$\varphi_i$ & per-litre sanction borne by the evader if detected (seizure value plus fines) \\
+$F_i$ & per-litre monetary fine recovered by the treasury if detected, $F_i \le \varphi_i$ \\
+$\theta_i$ & enforcement effort assigned to segment $i$ \\
+$\ev_i$ & evaded (diverted) volume in segment $i$, $\ev_i \in [0,\Q_i]$ \\
+$p_i(\ev_i,\theta_i)$ & detection probability, $p_i \in [0,1]$ \\
+$\kappa_i(\theta_i)$ & enforcement cost in segment $i$; $B$ enforcement budget \\
+$R$ & expected net fiscal revenue \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the non-declaration channel the distributor releases fuel without declaring
+it, so the per-litre saving is the full tax, $g_i=\tau_i$, and the evaded tax
+includes the reverse-charge VAT that is never self-assessed. On the
+reclassification channel the distributor declares road fuel as a legal
+low-rate variant, so $g_i=\Delta_i$, the rate differential. The analysis keeps
+$g_i$ as a nondecreasing function of the tax instrument and treats one channel
+at a time; the channels add across segments.
+
+\begin{assumption}[Detection technology]
+\label{as:detect}
+For every $i$, $p_i:[0,\Q_i]\times\reals_+\to[0,1]$ is twice continuously
+differentiable, with $\partial p_i/\partial \ev_i>0$,
+$\partial^2 p_i/\partial \ev_i^2\ge 0$, $\partial p_i/\partial\theta_i>0$, and
+$\partial^2 p_i/\partial\ev_i\partial\theta_i\ge 0$.
+\end{assumption}
+
+The sign restrictions say a larger diversion is more likely to be caught, at a
+nondecreasing marginal rate, and that enforcement raises both the detection
+probability and its sensitivity to volume. Physical marking, roadside marker
+tests, and the reconciliation of the electronic transport document against
+warehouse records all fit this form.
+
+\begin{assumption}[Enforcement cost]
+\label{as:cost}
+Each $\kappa_i$ is twice continuously differentiable, strictly increasing and
+convex, with $\kappa_i(0)=0$.
+\end{assumption}
+
+\subsection{The distributor's problem (lower level)}
+\label{sec:lower}
+
+Take the tax $\tau_i$ and the enforcement $\theta_i$ as given. A
+representative distributor in segment $i$ chooses the diverted volume $\ev_i$
+to maximize the expected saving relative to full compliance. If undetected it
+saves $g_i$ per diverted litre; if detected it repays the evaded tax $g_i$ and
+pays the sanction $\varphi_i$. Writing $m_i=g_i+\varphi_i$,
+\begin{equation}
+\label{eq:lower}
+\max_{\ev_i\in[0,\Q_i]}\; G_i(\ev_i;\tau_i,\theta_i)
+= g_i\,\ev_i - p_i(\ev_i,\theta_i)\,m_i\,\ev_i .
+\end{equation}
+
+\begin{proposition}[Well-posed best response]
+\label{prop:br}
+Under Assumption~\ref{as:detect}, $G_i(\cdot;\tau_i,\theta_i)$ is strictly
+concave, so the best response $\ev_i^\ast(\tau_i,\theta_i)$ is unique and
+continuous. It is interior, $\ev_i^\ast\in(0,\Q_i)$, if and only if
+\begin{equation}
+\label{eq:extensive}
+p_i(0,\theta_i) < \frac{g_i}{g_i+\varphi_i},
+\end{equation}
+in which case it solves the first-order condition
+\begin{equation}
+\label{eq:foc}
+p_i(\ev_i^\ast,\theta_i) + \ev_i^\ast\,\frac{\partial p_i}{\partial \ev_i}(\ev_i^\ast,\theta_i)
+= \frac{g_i}{g_i+\varphi_i}.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+$\partial G_i/\partial \ev_i = g_i - m_i\big(p_i+\ev_i\,p_{i,\ev}\big)$ and
+$\partial^2 G_i/\partial \ev_i^2 = -m_i\big(2p_{i,\ev}+\ev_i\,p_{i,\ev\ev}\big)<0$
+by Assumption~\ref{as:detect}, where subscripts denote partial derivatives.
+Strict concavity gives a unique maximizer, continuous in the parameters by the
+maximum theorem. The bracketed marginal condition evaluated at $\ev_i=0$ gives
+\eqref{eq:extensive}; when it holds the maximizer is interior and solves
+\eqref{eq:foc}.
+\end{proof}
+
+The left side of \eqref{eq:foc} is the marginal detection cost of one more
+diverted litre. The right side is the marginal reward per unit of expected
+sanction. The distributor diverts until the two balance.
+
+\begin{proposition}[Monotone comparative statics]
+\label{prop:cs}
+Where $\ev_i^\ast$ is interior,
+\begin{equation}
+\frac{\partial \ev_i^\ast}{\partial g_i}>0,\qquad
+\frac{\partial \ev_i^\ast}{\partial \varphi_i}<0,\qquad
+\frac{\partial \ev_i^\ast}{\partial \theta_i}<0 .
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Write \eqref{eq:foc} as $\Phi_i(\ev_i,\tau_i,\theta_i)\equiv
+p_i+\ev_i p_{i,\ev}-g_i/m_i=0$. Then $\Phi_{i,\ev}=2p_{i,\ev}+\ev_i p_{i,\ev\ev}>0$.
+Since $\partial(g_i/m_i)/\partial g_i=\varphi_i/m_i^2>0$ we have
+$\Phi_{i,g}=-\varphi_i/m_i^2<0$, and
+$\partial \ev_i^\ast/\partial g_i=-\Phi_{i,g}/\Phi_{i,\ev}>0$. Likewise
+$\Phi_{i,\varphi}=g_i/m_i^2>0$ gives $\partial \ev_i^\ast/\partial\varphi_i<0$,
+and $\Phi_{i,\theta}=p_{i,\theta}+\ev_i p_{i,\ev\theta}>0$ gives
+$\partial \ev_i^\ast/\partial\theta_i<0$, by the implicit function theorem.
+\end{proof}
+
+Evasion rises with the tax saving and falls with the sanction and with
+enforcement. The positive response to the tax holds because the sanction is
+per litre; a sanction proportional to the evaded tax with no seizure term
+removes it, the classical neutrality of \citet{Yitzhaki1974}. Fuel enforcement
+seizes litres, so the model departs from that case on institutional grounds.
+
+\subsection{The authority's problem (upper level)}
+\label{sec:upper}
+
+The authority chooses the tax vector $\bm\tau=(\tau_i)$ and the enforcement
+allocation $\bm\theta=(\theta_i)$ to maximize expected net fiscal revenue. In
+segment $i$ it collects $\tau_i$ on the declared volume $\Q_i-\ev_i^\ast$, and
+on the detected part of the diverted volume it recovers the evaded tax plus the
+monetary fine, $\rho_i\equiv g_i+F_i$ per detected litre. Enforcement costs
+$\kappa_i(\theta_i)$. The bilevel program is
+\begin{align}
+\max_{\bm\tau,\bm\theta}\quad
+& R(\bm\tau,\bm\theta)=\sum_{i\in\mathcal{I}}
+\Big[\tau_i\big(\Q_i-\ev_i^\ast\big)+p_i(\ev_i^\ast,\theta_i)\,\rho_i\,\ev_i^\ast\Big]
+-\sum_{i\in\mathcal{I}}\kappa_i(\theta_i) \label{eq:BLobj}\\
+\text{s.t.}\quad
+& \ev_i^\ast=\arg\max_{\ev\in[0,\Q_i]} G_i(\ev;\tau_i,\theta_i),\quad i\in\mathcal{I}, \label{eq:BLlower}\\
+& \sum_{i\in\mathcal{I}}\kappa_i(\theta_i)\le B, \qquad \theta_i\ge 0, \label{eq:BLbudget}\\
+& \tau_i\in[\tau_i^{\min},\tau_i^{\max}],\quad i\in\mathcal{I}. \label{eq:BLtax}
+\end{align}
+Constraint \eqref{eq:BLlower} is the distributors' equilibrium response;
+\eqref{eq:BLbudget} is the enforcement budget; \eqref{eq:BLtax} bounds the
+statutory rate.
+
+\subsection{Single-level reformulation (MPEC)}
+\label{sec:mpec}
+
+Because \eqref{eq:lower} is a strictly concave smooth program, its solution is
+characterized by the Karush-Kuhn-Tucker conditions, which are necessary and
+sufficient. Replacing \eqref{eq:BLlower} by them turns the bilevel program into
+a single-level MPEC. With multipliers $\beta_i$ for $\ev_i\ge 0$ and $\gamma_i$
+for $\ev_i\le \Q_i$,
+\begin{align}
+\max_{\bm\tau,\bm\theta,\bm\ev,\bm\beta,\bm\gamma}\quad
+& R(\bm\tau,\bm\theta)\ \text{ as in \eqref{eq:BLobj} with }\ev_i\text{ in place of }\ev_i^\ast \notag\\
+\text{s.t.}\quad
+& g_i-\big(g_i+\varphi_i\big)\big(p_i(\ev_i,\theta_i)+\ev_i p_{i,\ev}(\ev_i,\theta_i)\big)+\beta_i-\gamma_i=0, \label{eq:stat}\\
+& 0\le \ev_i \perp \beta_i\ge 0,\qquad 0\le \Q_i-\ev_i \perp \gamma_i\ge 0, \label{eq:comp}\\
+& \eqref{eq:BLbudget},\ \eqref{eq:BLtax}. \notag
+\end{align}
+The complementarity conditions \eqref{eq:comp} make this a standard MPEC,
+solvable by relaxation or regularization of the complementarity terms. Because
+the lower level is one dimensional per segment, the active set is easy to
+resolve, and away from the bounds the interior response is the smooth implicit
+function defined by \eqref{eq:foc}. This gives a practical alternative: substitute
+$\ev_i^\ast(\tau_i,\theta_i)$ and solve \eqref{eq:BLobj} as a smooth nonlinear
+program in $(\bm\tau,\bm\theta)$, with gradients obtained from
+Proposition~\ref{prop:cs}.
+
+\subsection{Optimal tax and optimal enforcement}
+\label{sec:opt}
+
+Fix $\bm\theta$ and vary a single rate $\tau_i$. Using
+$\rho_i=\tau_i+F_i$ and $\ev_i'\equiv\partial\ev_i^\ast/\partial\tau_i>0$,
+\begin{equation}
+\label{eq:dRdtau}
+\frac{\partial R}{\partial \tau_i}
+= \underbrace{(\Q_i-\ev_i^\ast)+p_i\,\ev_i^\ast}_{\text{marginal collection}}
+- \ev_i'\underbrace{\big[\tau_i-p_i\rho_i-p_{i,\ev}\rho_i\,\ev_i^\ast\big]}_{\text{marginal base erosion}} .
+\end{equation}
+The first group is the revenue a higher rate collects on the volume that stays
+in the base and on detected diversions. The second is the revenue lost as the
+higher rate pushes more volume out of the base, net of what enforcement
+recovers on it. Setting \eqref{eq:dRdtau} to zero gives the revenue-maximizing
+rate under evasion.
+
+\begin{proposition}[Evasion-augmented Laffer rate]
+\label{prop:laffer}
+Fix $\bm\theta$. Suppose in addition that $\ev_i^\ast(\cdot,\theta_i)$ is convex
+in $\tau_i$ and that $F_i$ and $p_i$ are such that the bracketed base-erosion
+term in \eqref{eq:dRdtau} is nondecreasing in $\tau_i$. Then $R(\cdot,\bm\theta)$
+is quasiconcave in $\tau_i$ on $[\tau_i^{\min},\tau_i^{\max}]$ and admits a unique
+revenue-maximizing rate $\tau_i^R(\bm\theta)$, interior when the boundary
+derivatives change sign.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Under the stated conditions $\partial R/\partial\tau_i$ in \eqref{eq:dRdtau} is
+the difference between a term that is nonincreasing in $\tau_i$ (marginal
+collection falls as the base erodes) and a nonnegative term that is
+nondecreasing in $\tau_i$ (the product $\ev_i'$ times a nondecreasing bracket).
+Hence $\partial R/\partial\tau_i$ crosses zero at most once from above, which is
+single crossing and gives quasiconcavity and a unique maximizer.
+\end{proof}
+
+Now fix $\bm\tau$ and vary $\theta_i$. With
+$\partial\ev_i^\ast/\partial\theta_i<0$,
+\begin{equation}
+\label{eq:dRdtheta}
+\frac{\partial R}{\partial \theta_i}
+= \underbrace{-\tau_i\,\frac{\partial \ev_i^\ast}{\partial\theta_i}}_{\text{deterrence}}
++ \underbrace{\frac{\partial}{\partial\theta_i}\big(p_i\,\rho_i\,\ev_i^\ast\big)}_{\text{detection}}
+- \kappa_i'(\theta_i).
+\end{equation}
+Enforcement raises revenue in two ways: it deters, shrinking the diverted
+volume that escapes the full rate, and it detects, raising recovery on the
+diversion that remains. At an interior optimum the sum of the two equals the
+marginal enforcement cost.
+
+\begin{proposition}[Marginal value of enforcement]
+\label{prop:mve}
+Fix $\bm\tau$. Under Assumptions~\ref{as:detect} and \ref{as:cost}, an interior
+optimal effort $\theta_i^\ast$ satisfies $\partial R/\partial\theta_i=0$ in
+\eqref{eq:dRdtheta}, that is, the marginal value of enforcement equals its
+marginal cost $\kappa_i'(\theta_i^\ast)$.
+\end{proposition}
+
+The marginal value of enforcement is the enforcement elasticity of revenue of
+\citet{KeenSlemrod2017}, specialized to a fuel excise with a physical sanction.
+
+\subsection{Optimal enforcement allocation under a budget}
+\label{sec:alloc}
+
+The budget \eqref{eq:BLbudget} couples the segments. Attach a multiplier
+$\lambda\ge 0$ to it and form the Lagrangian
+$\mathcal{L}=R+\lambda\big(B-\sum_i\kappa_i(\theta_i)\big)$.
+
+\begin{proposition}[Water-filling allocation]
+\label{prop:alloc}
+Fix $\bm\tau$ and let $R_i(\theta_i)$ denote the segment revenue, the bracketed
+term in \eqref{eq:BLobj}. The optimal enforcement allocation equalizes the
+marginal revenue per unit of enforcement cost across active segments:
+\begin{equation}
+\label{eq:waterfill}
+\frac{R_i'(\theta_i^\ast)}{\kappa_i'(\theta_i^\ast)}=\lambda
+\ \text{ for every }i\text{ with }\theta_i^\ast>0,\qquad
+\frac{R_i'(0)}{\kappa_i'(0)}\le\lambda \ \text{ for every }i\text{ with }\theta_i^\ast=0,
+\end{equation}
+where $\lambda$ clears the budget when it binds and is zero otherwise.
+\end{proposition}
+
+\begin{proof}
+The Karush-Kuhn-Tucker conditions of $\max_{\bm\theta\ge 0}\mathcal{L}$ read
+$R_i'(\theta_i)-\lambda\kappa_i'(\theta_i)\le 0$, with equality where
+$\theta_i>0$, together with $\lambda\ge 0$ and complementary slackness on the
+budget. Rearranging gives \eqref{eq:waterfill}.
+\end{proof}
+
+The rule directs enforcement to the segments where a euro buys the most
+revenue: large base, high evasion response to enforcement, low detection cost.
+This is the decision-support content of the model for a customs authority that
+must split a fixed inspection budget across products and border crossings.
+
+\begin{proposition}[Greedy budget allocation]
+\label{prop:greedy}
+Suppose each $R_i$ is concave in $\theta_i$ and $\kappa_i(\theta_i)=c_i\theta_i$
+with $c_i>0$. Then the marginal revenue per euro $R_i'(\theta_i)/c_i$ is
+nonincreasing in $\theta_i$, and for a budget spent in discrete increments the
+optimal allocation is the greedy rule: assign each increment to the segment
+with the current highest marginal revenue per euro until the budget is spent.
+\end{proposition}
+
+\begin{proof}
+Concavity of $R_i$ makes $R_i'$ nonincreasing, so each segment has decreasing
+incremental returns per euro. Allocating a separable budget across sources with
+decreasing incremental returns by the highest-marginal-return rule is optimal;
+this is the marginal-allocation algorithm of \citet{Fox1966}.
+\end{proof}
+
+Concavity of $R_i$ in $\theta_i$ holds when the detection gain
+$p_i(\ev_i^\ast,\theta_i)\rho_i\ev_i^\ast$ is concave and the deterrence gain
+$-\tau_i\ev_i^\ast$ is convex-decreasing in $\theta_i$; Assumption~\ref{as:detect}
+with a concave $\theta_i$ response is sufficient. When it fails, the smooth NLP
+of Section~\ref{sec:mpec} or the MPEC applies.
+
+\subsection{From observation to optimization: the consumption gap}
+\label{sec:gap}
+
+The authority does not observe $\ev_i^\ast$. It observes taxed releases $D_i$,
+the volume introduced for consumption, and forms a consumption gap against
+potential taxable throughput,
+\begin{equation}
+\label{eq:gap}
+G_i \equiv \Q_i - D_i = \ev_i^\ast + \eta_i,
+\end{equation}
+where $\eta_i$ collects measurement error and legal reduced-rate volume that
+lowers $D_i$ without being evasion, such as marked gasoil and refunded
+professional diesel. Equation \eqref{eq:gap} is the estimator that feeds the
+optimization: the authority recovers $\hat\ev_i=G_i-\hat\eta_i$ after netting
+the reduced-rate volume, and estimates the response parameters of $p_i$ and the
+tax response $\ev_i'$ from policy variation in $\tau_i$. The estimates
+parameterize \eqref{eq:BLobj} and the optimality conditions above.
+
+\begin{remark}[Why the netting matters]
+A gap built as releases minus the volume implied by tax revenue cannot identify
+diverted volume, because diverted fuel never enters $D_i$; that difference
+measures reduced-rate volume and timing, not evasion. Identifying $\ev_i^\ast$
+requires an independent measure of potential throughput $\Q_i$ and the explicit
+subtraction of $\eta_i$ in \eqref{eq:gap}. This is the correction the empirical
+section applies to the industry benchmark.
+\end{remark}
+
+\subsection{Extensions}
+\label{sec:ext}
+
+\paragraph{Robust enforcement.}
+The tax response $\ev_i'$ and the detection parameters are estimated with
+error. Let the unknown parameters lie in an uncertainty set $\mathcal{U}$. The
+authority solves the robust counterpart
+$\max_{\bm\tau,\bm\theta}\min_{u\in\mathcal{U}} R(\bm\tau,\bm\theta;u)$ subject
+to \eqref{eq:BLbudget} and \eqref{eq:BLtax}, or imposes a chance constraint that
+revenue at risk stays above a floor, controlled through the conditional
+value at risk of the revenue shortfall. The water-filling rule of
+Proposition~\ref{prop:alloc} then equalizes worst-case marginal revenue per
+euro.
+
+\paragraph{Dynamic enforcement.}
+Let diverted volume carry over, so that compliance behaves as a stock. With a
+state $\ev_i(t)$ evolving as
+$\dot{\ev}_i = f_i(\ev_i,\tau_i,\theta_i)$ and a discount rate $r$, the
+authority solves
+$\max_{\bm\theta(\cdot)}\int_0^\infty e^{-rt} R(\bm\tau,\bm\theta(t))\,dt$
+subject to the state law and the budget. The current-value Hamiltonian
+$\mathcal{H}=R+\sum_i \mu_i f_i$ yields the costate $\mu_i$, the shadow value
+of compliance in segment $i$, and an enforcement path that front-loads effort
+where diversion is most persistent.
+
+\bibliographystyle{plainnat}
+\begin{thebibliography}{9}
+\bibitem[Fox(1966)]{Fox1966} Fox, B. (1966). Discrete optimization via marginal analysis. \emph{Management Science}, 13(3), 210--216.
+\bibitem[Keen and Slemrod(2017)]{KeenSlemrod2017} Keen, M., \& Slemrod, J. (2017). Optimal tax administration. \emph{Journal of Public Economics}, 152, 133--142.
+\bibitem[Yitzhaki(1974)]{Yitzhaki1974} Yitzhaki, S. (1974). A note on income tax evasion: A theoretical analysis. \emph{Journal of Public Economics}, 3(2), 201--202.
+\end{thebibliography}
+
+\end{document}
