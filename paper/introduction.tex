@@ -1,0 +1,155 @@
+% Abstract and introduction for the EJOR-targeted paper
+% "On quantifying and optimizing fuel tax revenue under tax evasion"
+% Standalone-compilable with pdflatex (article + natbib). Moves into the
+% elsarticle manuscript later; the structure and citations carry over.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\title{On quantifying and optimizing fuel tax revenue under tax evasion}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Fuel excise is a large source of public revenue, and fuel tax evasion erodes it
+through cross-border non-declaration and the misuse of low-rate fuel variants.
+The tax and customs authority controls two levers, the rate and enforcement, and
+must set them against a strategic evader response and a fixed enforcement budget.
+We model this as a Stackelberg game in which the authority leads by choosing
+per-litre rates and an enforcement allocation, and fuel distributors follow by
+choosing how much volume to divert out of the taxed base. We cast the game as a
+bilevel program and reformulate it as a mathematical program with equilibrium
+constraints. We establish its structure: a unique evader response, monotone
+comparative statics, an evasion-augmented Laffer condition, the marginal value of
+enforcement, and a water-filling rule for the enforcement budget that a greedy
+algorithm solves. Unobserved evasion is linked to an estimable consumption gap,
+so quantifying evasion and optimizing revenue form one pipeline. A calibration to
+Portuguese white-fuel data for 2025 puts the revenue at risk at 461 million euro
+gross and 304 million euro net of expected recovery, finds enforcement below its
+revenue-maximizing level, and shows that reallocating a fixed budget toward the
+larger base at risk raises revenue at no extra cost. The framework applies to any
+differentiated excise and any authority allocating a fixed inspection budget.
+\end{abstract}
+
+\noindent\textbf{Keywords:} OR in government; Taxation; Bilevel programming;
+Stackelberg games; Tax evasion; Enforcement.
+
+\section{Introduction}
+\label{sec:intro}
+
+Excise on fuels funds a large share of public budgets, and tax authorities lose
+part of it to evasion. In the European Union the main channels are the
+non-declaration of fuel imported across a land border, where neither the excise
+nor the reverse-charge value added tax is paid, and the misuse of a legal
+low-rate variant such as marked gasoil. An industry study for Portugal puts the
+excise and value-added-tax loss from non-declared white-fuel imports at about
+1{,}121 million euro over 2023 to 2025 \citep{EPCOL2026}. The authority that
+collects the tax also fights the evasion, and it does so with two instruments:
+the statutory rate and the effort it spends on detection. Both are decisions, and
+both interact with how much distributors choose to divert. Setting them well is
+an optimization problem under a strategic response and a limited budget.
+
+Two streams of work speak to parts of this problem but not to the whole. The
+economics of tax evasion, from \citet{AllinghamSandmo1972} and
+\citet{Yitzhaki1974} to the customs-evasion evidence of \citet{FismanWei2004} and
+the fuel-marking study of \citet{MarionMuehlegger2008}, quantifies how evasion
+responds to rates and enforcement. It takes enforcement as given and does not
+optimize the authority's decisions. Operational research on Stackelberg and
+inspection games \citep{AvenhausEtal2002,Tambe2011} and on bilevel programming
+\citep{ColsonEtal2007,Dempe2002,LuoEtal1996} models a leader who commits to an
+enforcement policy against strategic followers. It rarely ties the follower's
+evasion base to observable fiscal data, and it seldom sets the tax rate and the
+enforcement allocation together. Missing is a decision model that
+estimates evasion from observable data and optimizes the rate and the enforcement
+budget in one framework.
+
+This paper builds that model. The authority is the Stackelberg leader; it sets
+the per-litre tax and allocates a fixed enforcement budget across market
+segments, where a segment is a product and border region. Fuel distributors are
+the followers; each chooses the diverted volume that maximizes its expected
+saving under a physical, per-litre penalty, the case that fits customs, where
+enforcement seizes litres rather than assessing a fine on hidden income. We state
+the game as a bilevel program and reformulate it as a mathematical program with
+equilibrium constraints by replacing the lower level with its optimality
+conditions. The reformulation is tractable because the follower's problem is
+one-dimensional per segment and strictly concave, so its response is a smooth
+function away from the bounds.
+
+The model yields structure that a decision maker can use. The evader response is
+unique and rises with the tax saving, falls with the sanction, and falls with
+enforcement. Revenue as a function of the rate satisfies an evasion-augmented
+Laffer condition, and revenue as a function of enforcement equates the marginal
+value of enforcement, the deterrence plus detection gain, to its marginal cost.
+Under a fixed budget the optimal enforcement allocation equalizes the marginal
+revenue per euro across active segments, a water-filling rule that a greedy
+marginal-allocation algorithm solves when the segment returns are concave
+\citep{Fox1966}. The marginal value of enforcement is the enforcement elasticity
+of revenue of \citet{KeenSlemrod2017}, specialized to a fuel excise.
+
+The authority does not observe the diverted volume. It observes an aggregate
+consumption gap, the difference between potential taxable throughput and taxed
+releases, which equals evasion plus measurement noise and legal reduced-rate
+volume. This gap is the estimator that parameterizes the optimization, so
+quantifying evasion and optimizing revenue are one pipeline rather than two
+tasks. The link also corrects the industry estimator, which measures releases
+minus the volume implied by tax revenue and so conflates legal reduced-rate
+volume with evasion.
+
+The paper makes five contributions.
+
+\begin{enumerate}
+\item A bilevel model, with an equivalent single-level reformulation, that sets
+the tax rate and the enforcement allocation together under an endogenous evasion
+response and a physical per-litre penalty, the customs case that the income-tax
+formulation does not cover.
+\item Closed-form structural results: a unique evader response and its
+comparative statics, an evasion-augmented Laffer condition, the marginal value of
+enforcement, and a water-filling budget-allocation rule that a greedy algorithm
+solves.
+\item A consumption-gap bridge that ties the optimization to observable fiscal
+data and corrects the industry estimator that conflates reduced-rate volume with
+evasion.
+\item A calibrated Portuguese case study that puts the 2025 revenue at risk at
+461 million euro gross and 304 million euro net of recovery, finds enforcement
+below its revenue-maximizing level, and shows that reallocating a fixed budget
+raises revenue at no extra cost.
+\item A framework that applies beyond fuels, to any differentiated excise and any
+authority allocating a fixed inspection budget across products and entry points.
+\end{enumerate}
+
+Two findings stand out for policy. At Portuguese rates the revenue curve rises
+across the plausible range, so the lever for revenue is enforcement, not a rate
+cut. At the current calibration the marginal value of enforcement exceeds its
+cost, so enforcement is under-resourced and, for a fixed budget, misallocated
+toward the smaller base.
+
+The remainder of the paper is organized as follows. Section~\ref{sec:lit}
+positions the paper against the operational-research and public-economics
+literatures. Section~\ref{sec:model} presents the bilevel model, its MPEC
+reformulation, and the structural results. Section~\ref{sec:data} builds the
+consumption gap and the calibration from Portuguese fuel data.
+Section~\ref{sec:results} reports the numerical study. Section~\ref{sec:concl}
+concludes and states limitations.
+
+\bibliographystyle{plainnat}
+\begin{thebibliography}{9}
+\bibitem[Allingham and Sandmo(1972)]{AllinghamSandmo1972} Allingham, M. G., \& Sandmo, A. (1972). Income tax evasion: A theoretical analysis. \emph{Journal of Public Economics}, 1(3--4), 323--338.
+\bibitem[Avenhaus et~al.(2002)]{AvenhausEtal2002} Avenhaus, R., von Stengel, B., \& Zamir, S. (2002). Inspection games. In \emph{Handbook of Game Theory with Economic Applications} (Vol.~3, pp.~1947--1987). Elsevier.
+\bibitem[Colson et~al.(2007)]{ColsonEtal2007} Colson, B., Marcotte, P., \& Savard, G. (2007). An overview of bilevel optimization. \emph{Annals of Operations Research}, 153(1), 235--256.
+\bibitem[Dempe(2002)]{Dempe2002} Dempe, S. (2002). \emph{Foundations of Bilevel Programming}. Kluwer.
+\bibitem[EPCOL(2026)]{EPCOL2026} EPCOL (2026). \emph{Irregularidades operacionais e regulatorias no Sistema Petrolifero Nacional}. Associacao de Empresas Portuguesas de Combustiveis e Lubrificantes.
+\bibitem[Fisman and Wei(2004)]{FismanWei2004} Fisman, R., \& Wei, S.-J. (2004). Tax rates and tax evasion: Evidence from ``missing imports'' in China. \emph{Journal of Political Economy}, 112(2), 471--496.
+\bibitem[Fox(1966)]{Fox1966} Fox, B. (1966). Discrete optimization via marginal analysis. \emph{Management Science}, 13(3), 210--216.
+\bibitem[Keen and Slemrod(2017)]{KeenSlemrod2017} Keen, M., \& Slemrod, J. (2017). Optimal tax administration. \emph{Journal of Public Economics}, 152, 133--142.
+\bibitem[Luo et~al.(1996)]{LuoEtal1996} Luo, Z.-Q., Pang, J.-S., \& Ralph, D. (1996). \emph{Mathematical Programs with Equilibrium Constraints}. Cambridge University Press.
+\bibitem[Marion and Muehlegger(2008)]{MarionMuehlegger2008} Marion, J., \& Muehlegger, E. (2008). Measuring illegal activity and the effects of regulatory innovation: Tax evasion and the dyeing of untaxed diesel. \emph{Journal of Political Economy}, 116(4), 633--666.
+\bibitem[Tambe(2011)]{Tambe2011} Tambe, M. (2011). \emph{Security and Game Theory: Algorithms, Deployed Systems, Lessons Learned}. Cambridge University Press.
+\bibitem[Yitzhaki(1974)]{Yitzhaki1974} Yitzhaki, S. (1974). A note on income tax evasion: A theoretical analysis. \emph{Journal of Public Economics}, 3(2), 201--202.
+\end{thebibliography}
+
+\end{document}
