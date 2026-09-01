@@ -446,8 +446,10 @@ $\eta_i$ in \eqref{eq:gap}.
 \end{remark}
 
 % =========================================================================== %
-\section{Data and calibration}
+\section{Data, gap estimation, and calibration}
 \label{sec:data}
+
+\subsection{Institutional setting and series}
 
 Portugal levies the excise on petroleum and energy products (ISP) as a per-litre
 rate set by ministerial order, plus a carbon add-on indexed to the EU allowance
@@ -456,6 +458,66 @@ fuel acquisitions are taxed at destination through a reverse charge, so
 non-declaration at the border defeats both the ISP and the VAT. Enforcement
 combines the electronic movement and control system, transport-document checks,
 and roadside marker tests.
+
+\subsection{The gap estimator and its reconstruction}
+\label{sec:estimation}
+
+The estimator is \eqref{eq:gap}: the gap equals the diverted volume plus the
+reduced-rate volume and timing. We reconstruct it on Portuguese white-fuel series
+for 2023 to 2025. Introductions for consumption (IC) come from the national
+reserve agency (ENSE), converted from tonnes to litres with the DGEG densities;
+the excise revenue is the Banco de Portugal series (bpstat~88878), net of
+refunds; sales are from DGEG. These series reach us through the annexes of
+\citet{EPCOL2026}. A direct pull and an independent build of potential throughput
+$\Q$ from demand fundamentals are left to future work.
+
+The reconstruction yields an upper bound, IC minus the volume implied by excise
+revenue; a lower bound, four percent of sales, a market perception; and their
+average. Table~\ref{tab:gap} and Figure~\ref{fig:est} report them. The total
+excise-plus-VAT revenue at risk over the period, on the average estimate, is
+1{,}122 million euro.
+
+\begin{table}[t]
+\centering
+\caption{Reconstructed non-declared volume (ML) and revenue at risk on the
+average estimate. Source: \citet{EPCOL2026}, from ENSE IC and Banco de Portugal
+excise revenue.}
+\label{tab:gap}
+\begin{tabular}{lrrrr}
+\toprule
+Year & Lower & Average & Upper & ISP + VAT at risk (M euro) \\
+\midrule
+2023 & 304.9 & 381.0 & 457.2 & 279.6 \\
+2024 & 308.1 & 482.8 & 657.5 & 382.5 \\
+2025 & 311.0 & 552.9 & 794.7 & 459.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\linewidth]{estimation.pdf}
+\caption{Gap estimator: reconstructed bounds, 2023--2025.}
+\label{fig:est}
+\end{figure}
+
+\subsection{Netting the reduced-rate volume}
+\label{sec:netting}
+
+The upper bound is not evasion. It equals evasion plus the volume whose excise
+revenue falls short of the standard rate, chiefly the professional-diesel refund
+that returns part of the ISP to licensed hauliers after the fuel has entered IC
+at the full rate, plus timing between IC and collection. Netting subtracts that
+volume. For 2025, netting 100 to 300 ML of reduced-rate volume lowers the
+corrected upper bound from 795 to between 695 and 495 ML; netting the full excess
+against the perception floor of 311 ML scales the 2025 revenue at risk from about
+460 to about 260 million euro. Identifying the reduced-rate volume needs the
+professional-diesel refund series from the tax authority. Until then the average
+is the working estimate and the bounds frame the uncertainty, consistent with the
+remark after \eqref{eq:gap}.
+
+\subsection{Calibration}
+\label{sec:calibration}
 
 We calibrate two segments, road diesel and petrol, on the non-declaration
 channel, from the 2025 figures in \citet{EPCOL2026}: the ISP and VAT shares of

@@ -21,13 +21,17 @@ Target journal: European Journal of Operational Research (EJOR).
 - `epcol-study-2026.md`: extraction and critical appraisal of the EPCOL study
   used for calibration.
 - `numerical-study.md`: calibration, results, and caveats for the numerical study.
+- `estimation.md`: Section 4 draft, the gap estimator reconstructed on the real
+  ENSE, Banco de Portugal, and DGEG series, with the netting correction.
 
 ## Reproducible code and figures
 
 - `numerical_study.py`: calibrates the model and produces the figures and the
   results table. Runs on `numpy` and `matplotlib`.
+- `estimation.py`: reconstructs the gap estimator on the real series and prints
+  the netting sensitivity; produces the estimation figure.
 - `figures/`: `revenue-gap`, `evasion-response`, `enforcement`, `allocation`,
-  each as `.png` (preview) and `.pdf` (manuscript).
+  `estimation`, each as `.png` (preview) and `.pdf` (manuscript).
 
 ## Building
 
