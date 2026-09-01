@@ -1,0 +1,29 @@
+% TikZ body for the model-structure diagram. Contains only the tikzpicture, so it
+% is \input both by the standalone wrapper (model-diagram.tex) and by the
+% manuscript (manuscript.tex). The including file must load tikz, the positioning
+% and arrows.meta libraries, amsmath and bm.
+\begin{tikzpicture}[
+  >=Latex,
+  box/.style={draw, rounded corners, align=center, inner sep=6pt,
+              text width=48mm, font=\small},
+  lab/.style={font=\footnotesize, align=center}
+]
+\node[box, fill=blue!6] (auth)
+  {\textbf{Authority} (leader)\\[2pt]
+   set $(\bm\tau,\bm\theta)$, $\sum_i\kappa_i(\theta_i)\le B$\\[1pt]
+   maximize $R=\sum_i[\tau_i(Q_i-e_i^{\ast})+p_i\rho_i e_i^{\ast}]-\sum_i\kappa_i(\theta_i)$};
+\node[box, fill=orange!8, right=32mm of auth] (dist)
+  {\textbf{Distributors} (followers)\\[2pt]
+   $e_i^{\ast}=\arg\max_{e}\ g_i e-p_i(e,\theta_i)\,m_i\,e$};
+\node[box, fill=black!5, below=16mm of dist] (gap)
+  {\textbf{Observable consumption gap}\\[2pt]
+   $G_i=Q_i-D_i=e_i^{\ast}+\eta_i$};
+\node[box, fill=green!8, below=16mm of auth] (est)
+  {\textbf{Estimation and MPEC}\\[2pt]
+   $\hat e_i=G_i-\hat\eta_i$;\ solve for $(\bm\tau,\bm\theta)$};
+
+\draw[->] (auth) -- node[lab, above] {commit $(\bm\tau,\bm\theta)$} (dist);
+\draw[->] (dist) -- node[lab, right] {taxed releases\\ $D_i=Q_i-e_i^{\ast}$} (gap);
+\draw[->] (gap) -- node[lab, below] {observe $G_i$} (est);
+\draw[->, dashed] (est) -- node[lab, left] {optimal\\ $(\bm\tau,\bm\theta)$} (auth);
+\end{tikzpicture}

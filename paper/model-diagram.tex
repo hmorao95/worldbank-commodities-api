@@ -1,0 +1,12 @@
+% Standalone wrapper for the model-structure TikZ diagram.
+% Build: pdflatex model-diagram  ->  model-diagram.pdf
+% The diagram body lives in model-diagram-body.tex and is shared with the
+% manuscript. Requires a LaTeX toolchain with TikZ (TeX Live).
+\documentclass[border=6pt]{standalone}
+\usepackage{amsmath}
+\usepackage{bm}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\begin{document}
+\input{model-diagram-body}
+\end{document}

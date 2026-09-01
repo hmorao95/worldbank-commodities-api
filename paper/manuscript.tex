@@ -10,6 +10,8 @@
 \usepackage{amsmath,amssymb,amsthm,bm,booktabs}
 \usepackage{graphicx}
 \graphicspath{{figures/}}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 
 \theoremstyle{plain}
 \newtheorem{proposition}{Proposition}
@@ -192,6 +194,16 @@ distributors respond by choosing how much volume to divert out of the taxed base
 The authority does not observe the diverted volume; it observes an aggregate
 consumption gap that estimates it with noise. We treat the two tasks the title
 names, quantifying the diverted volume and optimizing revenue, as one problem.
+Figure~\ref{fig:model} shows the structure.
+
+\begin{figure}[t]
+\centering
+\input{model-diagram-body}
+\caption{Model structure. The authority commits to rates and enforcement; the
+distributors respond; the diverted volume shows up in the observable consumption
+gap; the estimated gap parameterizes the authority's MPEC, closing the loop.}
+\label{fig:model}
+\end{figure}
 
 \subsection{Setup and notation}
 \label{sec:setup}
@@ -532,25 +544,37 @@ assumed and are varied in Section~\ref{sec:results}.
 
 \begin{table}[t]
 \centering
-\caption{Calibration, 2025. Sources: \citet{EPCOL2026} for volumes, rates and
-shares; penalty and cost parameters assumed.}
+\caption{Calibration parameters, 2025. Data rows from \citet{EPCOL2026}; penalty
+and cost parameters assumed; derived rows computed from the rows above. The
+implied aggregate enforcement budget is $B=\tfrac12 C\sum_i\theta_{0,i}^2=30.0$
+million euro.}
 \label{tab:calib}
-\begin{tabular}{lrrl}
+\begin{tabular}{llrrl}
 \toprule
-Parameter & Road diesel & Petrol & Source \\
+Symbol & Parameter & Road diesel & Petrol & Unit / source \\
 \midrule
-Potential throughput $\Q$ (ML/yr) & 6{,}231 & 1{,}925 & sales + non-declared \\
-Full tax $\tau$ = ISP + VAT (euro/L) & 0.802 & 0.955 & 2025 \\
-Seizure value $s$ = cost price (euro/L) & 0.777 & 0.752 & 2025 \\
-Fine multiple $k_\varphi$ & 1.0 & 1.0 & assumed \\
-Cash fine multiple $k_F$ & 1.0 & 1.0 & assumed \\
-Non-declared share & 7.1\% & 5.8\% & EPCOL average \\
+\multicolumn{5}{l}{\emph{Data-sourced}}\\
+$\Q$ & potential throughput & 6{,}231 & 1{,}925 & ML/yr; EPCOL \\
+$\tau$ & full tax evaded (ISP + VAT) & 0.802 & 0.955 & euro/L; EPCOL 2025 \\
+$s$ & cost price, the seizure value & 0.777 & 0.752 & euro/L; EPCOL 2025 \\
+$\ev^\ast/\Q$ & non-declared share (target) & 7.1\% & 5.8\% & EPCOL average \\
+\midrule
+\multicolumn{5}{l}{\emph{Assumed}}\\
+$k_\varphi$ & evader fine multiple & 1.0 & 1.0 & --- \\
+$k_F$ & treasury fine multiple & 1.0 & 1.0 & --- \\
+$C$ & enforcement cost coefficient & 3.95 & 3.95 & M euro; set to a 30 M budget \\
+\midrule
+\multicolumn{5}{l}{\emph{Derived}}\\
+$g=\tau$ & per-litre saving & 0.802 & 0.955 & euro/L \\
+$\varphi=s+k_\varphi\tau$ & sanction if detected & 1.579 & 1.707 & euro/L \\
+$\rho=(1+k_F)\tau$ & recovery if detected & 1.604 & 1.910 & euro/L \\
+$g/(g+\varphi)$ & reward ratio & 0.337 & 0.359 & --- \\
+$\theta_0$ & implied current effort & 2.372 & 3.093 & --- \\
+$\ev^\ast$ & evaded volume & 442.4 & 111.7 & ML/yr \\
+$p^\ast$ & detection at the optimum & 0.168 & 0.179 & --- \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-The enforcement cost coefficient is $C=3.95$, set so the implied current total
-enforcement spend is near 30 million euro.
 
 % =========================================================================== %
 \section{Numerical study}

@@ -257,6 +257,48 @@ def allocate_budget(segs: list[Segment], budget: float) -> dict[str, float]:
     return {seg.name: float(scale * w[i]) for i, seg in enumerate(segs)}
 
 
+def print_calibration_table() -> None:
+    """Print the full calibration parameter table for both segments.
+
+    Groups the parameters into data-sourced, assumed, and derived, and prints
+    the per-segment values used everywhere else in the study.
+    """
+    segs = [DIESEL, PETROL]
+    d, p = segs
+
+    def line(sym: str, meaning: str, dv: str, pv: str, note: str) -> None:
+        """Print one formatted row.
+
+        Args:
+            sym: parameter symbol.
+            meaning: short description.
+            dv: diesel value as text.
+            pv: petrol value as text.
+            note: unit and source.
+        """
+        print(f"{sym:8s} {meaning:32s} {dv:>10s} {pv:>10s}  {note}")
+
+    print("\nCalibration parameters (diesel | petrol):")
+    line("symbol", "meaning", "diesel", "petrol", "unit / source")
+    line("Q", "potential throughput", f"{d.q:.0f}", f"{p.q:.0f}", "ML/yr; EPCOL")
+    line("tau", "full tax evaded (ISP+VAT)", f"{d.tau:.3f}", f"{p.tau:.3f}", "EUR/L; EPCOL 2025")
+    line("s", "cost price = seizure value", f"{d.cost:.3f}", f"{p.cost:.3f}", "EUR/L; EPCOL 2025")
+    line("share", "non-declared share (target)", f"{d.share:.3f}", f"{p.share:.3f}", "EPCOL average")
+    line("k_phi", "evader fine multiple", f"{d.k_phi:.1f}", f"{p.k_phi:.1f}", "assumed")
+    line("k_F", "treasury fine multiple", f"{d.k_fine:.1f}", f"{p.k_fine:.1f}", "assumed")
+    line("C", "enforcement cost coefficient", f"{COST_C:.2f}", f"{COST_C:.2f}", "M EUR; ~30 M budget")
+    print("  derived:")
+    line("g", "per-litre saving (= tau)", f"{d.tau:.3f}", f"{p.tau:.3f}", "EUR/L")
+    line("phi", "sanction s + k_phi*tau", f"{d.cost + d.k_phi * d.tau:.3f}", f"{p.cost + p.k_phi * p.tau:.3f}", "EUR/L")
+    line("rho", "recovery (1+k_F)*tau", f"{(1 + d.k_fine) * d.tau:.3f}", f"{(1 + p.k_fine) * p.tau:.3f}", "EUR/L")
+    line("g/(g+phi)", "reward ratio", f"{ratio(d, d.tau):.3f}", f"{ratio(p, p.tau):.3f}", "-")
+    line("theta0", "implied current effort", f"{implied_theta(d):.3f}", f"{implied_theta(p):.3f}", "-")
+    line("e*", "evaded volume", f"{d.share * d.q:.1f}", f"{p.share * p.q:.1f}", "ML/yr")
+    line("p*", "detection prob at optimum", f"{ratio(d, d.tau) / 2:.3f}", f"{ratio(p, p.tau) / 2:.3f}", "-")
+    budget = sum(0.5 * COST_C * implied_theta(s) ** 2 for s in segs)
+    print(f"  aggregate enforcement budget B = 0.5*C*sum(theta0^2) = {budget:.1f} M EUR")
+
+
 def _style_axes(ax: plt.Axes) -> None:
     """Apply a recessive grid and clean spines to an axis.
 
@@ -398,6 +440,8 @@ def main() -> None:
     FIGDIR.mkdir(parents=True, exist_ok=True)
     segs = [DIESEL, PETROL]
     grid = np.linspace(0.05, 1.6, 400)
+
+    print_calibration_table()
 
     print("Segment | theta0 | e* (ML) | R current | gross risk | net risk (M euro)")
     for seg in segs:

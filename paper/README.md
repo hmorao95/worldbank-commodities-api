@@ -13,6 +13,9 @@ Target journal: European Journal of Operational Research (EJOR).
 
 - `introduction.tex`: standalone abstract and introduction.
 - `model.tex`: standalone theoretical model with proofs.
+- `model-diagram.tex` and `model-diagram-body.tex`: the TikZ model-structure
+  diagram. The body is shared: the standalone wrapper and the manuscript both
+  `\input` it. Build the standalone with `pdflatex model-diagram`.
 
 ## Supporting analysis and sources
 
