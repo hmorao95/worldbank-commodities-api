@@ -208,8 +208,13 @@ exactly the split HMRC applies to oils. This is the answer to the noise term in
 - UTAO Report 5/2019 analyses fuel-tax revenue and a shortfall near 183 million
   euro against budget projections. It is a revenue analysis, not an evasion
   estimate.
-- No published aggregate estimate of Portuguese fuel-tax evasion exists. The
-  paper fills that gap.
+- EPCOL (2026), the incumbent industry association, estimates 1,121 M€ of ISP
+  plus VAT lost to non-declared cross-border imports over 2023-2025, from a
+  consumption gap (IC minus ISP-implied volume). It is an interested-party study
+  with a method that conflates reduced-rate volume with evasion. See
+  `epcol-study-2026.md` for the numbers, the data it supplies, and the critique.
+- No independent or academic aggregate estimate of Portuguese fuel-tax evasion
+  exists. The paper supplies one.
 
 ### 2.4 EU control architecture
 

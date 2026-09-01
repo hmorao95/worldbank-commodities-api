@@ -90,7 +90,10 @@ high-rate base. Diversion takes one of two forms:
 - **Reclassification.** Declare $e$ as the low-rate variant. Per-litre tax
   saving $g = \Delta$.
 - **Non-declaration.** Release $e$ without declaring it. Per-litre tax saving
-  $g = t_H$.
+  $g = t_H$ plus the evaded VAT, since the reverse-charge VAT on the
+  intra-community acquisition is never self-assessed. This is the fuel analogue
+  of missing-trader VAT fraud and, on the 2023-2025 evidence, the dominant
+  channel in Portugal.
 
 The analysis treats one margin at a time with a single saving parameter $g$;
 the margins add up across the two.
@@ -226,8 +229,16 @@ each other:
 receipts from the AT and DGO.
 
 **Gap and revenue gap.** $\mathrm{Gap} = Q^* - D$; the revenue gap weights the
-volume gap by $\Delta$ on the reclassification margin and by $t_H$ on the
-non-declaration margin.
+volume gap by $\Delta$ on the reclassification margin and by $t_H$ plus VAT on
+the non-declaration margin.
+
+**Improving on the EPCOL (2026) gap.** The industry study estimates non-declared
+volume as IC minus the volume implied by ISP revenue. That difference cannot
+capture smuggled fuel, which never enters IC, and instead measures reduced-rate
+volume (marked gasoil, refunded professional diesel) plus timing, a bias the
+study concedes. The paper compares apparent consumption $Q^*$ against taxed
+releases $D$ (IC), and nets out the legal reduced-rate volume before attributing
+any residual to evasion. See `epcol-study-2026.md`.
 
 ### 5.2 Identifying the effect of the rate on evasion
 
@@ -302,6 +313,8 @@ Public sources, Portugal and the EU:
 | DGEG | Monthly fuel releases for consumption; retail prices |
 | AT / Portal das Finanças | ISP receipts; marked-gasoil volumes; inspections; seizures |
 | DGO | Budget execution; ISP revenue |
+| ENSE | Introductions for consumption (IC); reserves and biofuel-title data |
+| Banco de Portugal | ISP revenue series (bpstat 88878) |
 | INE | GDP; industrial production; CPI; vehicle indicators |
 | IMT / ACAP | Vehicle fleet and registrations by fuel |
 | Eurostat / DG TAXUD | Excise duty tables; energy balances; cross-country rates |
@@ -323,6 +336,9 @@ movements from diversion in the gap.
   the AT.
 - The true social cost of the marked-gasoil relief once induced evasion is
   priced, and a second-best ISP recommendation.
+- An independent estimate positioned against EPCOL (2026), the incumbent
+  industry study, which reports 1,121 M€ of ISP plus VAT lost over 2023-2025 but
+  rests on an interested-party method that conflates exemptions with evasion.
 
 ## 8. Limitations to state plainly
 
