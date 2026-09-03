@@ -29,18 +29,34 @@ Target journal: European Journal of Operational Research (EJOR).
 
 ## Reproducible code and figures
 
-- `numerical_study.py`: calibrates the model and produces the figures and the
-  results table. Runs on `numpy` and `matplotlib`.
+The scripts are single-file with PEP 723 inline dependencies, so `uv run` builds
+their environment on the fly; they are linted and formatted with `ruff` and
+type-checked with `ty` (Astral).
+
+- `numerical_study.py`: calibrates the static model and produces the results
+  table and the `revenue-gap`, `evasion-response`, `enforcement`, and
+  `allocation` figures.
+- `dynamic_study.py`: solves the discounted dynamic program (Section 6) by value
+  iteration and produces the `dynamic-policy` figure.
 - `estimation.py`: reconstructs the gap estimator on the real series and prints
-  the netting sensitivity; produces the estimation figure.
-- `figures/`: `revenue-gap`, `evasion-response`, `enforcement`, `allocation`,
-  `estimation`, each as `.png` (preview) and `.pdf` (manuscript).
+  the netting sensitivity; produces the `estimation` figure.
+- `figures/`: each figure as `.png` (preview) and `.pdf` (manuscript).
 
 ## Building
 
 ```
-python numerical_study.py          # regenerate figures
+uv run numerical_study.py          # static figures and results table
+uv run dynamic_study.py            # dynamic-policy figure
+uv run estimation.py               # estimation figure and netting sensitivity
 pdflatex manuscript && pdflatex manuscript
+```
+
+Lint, format, and type-check the code with Astral's tools:
+
+```
+uvx ruff check .
+uvx ruff format .
+uvx --with numpy --with matplotlib ty check .
 ```
 
 `paper/` is excluded from the package quality gate in `pyproject.toml`; it holds

@@ -1,0 +1,36 @@
+% TikZ body for the causal-mechanism diagram. Contains only the tikzpicture, so it
+% is \input by the standalone wrapper (causal-diagram.tex) and by the manuscript.
+% The including file must load tikz, the positioning and arrows.meta libraries,
+% amsmath and bm. Signed arrows are the comparative statics of Propositions 1-2:
+% "+" a positive causal effect, "-" a negative one.
+\begin{tikzpicture}[
+  >=Latex,
+  box/.style={draw, rounded corners, align=center, inner sep=4pt,
+              font=\small, text width=24mm},
+  lever/.style={box, fill=blue!6},
+  chan/.style={box, fill=black!4},
+  piv/.style={box, fill=orange!10, text width=22mm},
+  outcome/.style={box, fill=green!8, text width=32mm},
+  fb/.style={box, fill=green!6, text width=44mm},
+  s/.style={font=\footnotesize, inner sep=1.5pt}
+]
+\node[lever] (tau)   at (0,1.2)     {Tax rate $\tau$};
+\node[lever] (theta) at (0,-1.2)    {Enforcement $\theta$};
+\node[chan]  (g)     at (3.3,1.2)   {Saving\\ $g=\tau$};
+\node[chan]  (p)     at (3.3,-1.2)  {Detection\\ $p(e,\theta)$};
+\node[piv]   (e)     at (6.5,0)     {Diverted\\ volume $e^{\ast}$};
+\node[outcome]   (rev)   at (10.0,1.3)  {Revenue at risk\\ $\tau e^{\ast}-p\rho e^{\ast}$};
+\node[outcome]   (gap)   at (10.0,-1.3) {Consumption gap\\ $G=Q-D=e^{\ast}+\eta$};
+\node[fb]    (est)   at (3.4,-3.7)  {Gap estimate $\hat e=G-\hat\eta$;\ re-optimize $(\tau,\theta)$};
+
+\draw[->] (tau)   -- node[s,above]{$+$} (g);
+\draw[->] (theta) -- node[s,below]{$+$} (p);
+\draw[->] (g)     -- node[s,above,pos=.45]{$+$} (e);
+\draw[->] (p)     -- node[s,below,pos=.45]{$-$} (e);
+\draw[->] (e)     -- node[s,above]{$+$} (rev);
+\draw[->] (e)     -- node[s,below]{$+$} (gap);
+\draw[->] (gap) to[out=-90,in=0] node[s,below,pos=.25]{observe} (est);
+\draw[->,dashed] (est) to[out=180,in=180]
+      node[s,left]{re-optimize} (tau);
+\draw[->,dashed] (est) to[out=180,in=180] (theta);
+\end{tikzpicture}

@@ -20,10 +20,19 @@ flagged as such; the qualitative results are what the study reports. This file
 lives under paper/ and is excluded from the package quality gate; it is research
 code, not part of the worldbank_commodities package.
 
-Run with a venv that has numpy and matplotlib:
+Run it with uv, which reads the inline script dependencies below; lint, format
+and type-check with Astral's tools:
 
-    python paper/numerical_study.py
+    uv run paper/numerical_study.py
+    uvx ruff check paper/numerical_study.py
+    uvx ruff format paper/numerical_study.py
+    uvx --with numpy --with matplotlib ty check paper/numerical_study.py
 """
+
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy>=2", "matplotlib>=3.8"]
+# ///
 
 from __future__ import annotations
 
@@ -281,22 +290,80 @@ def print_calibration_table() -> None:
     print("\nCalibration parameters (diesel | petrol):")
     line("symbol", "meaning", "diesel", "petrol", "unit / source")
     line("Q", "potential throughput", f"{d.q:.0f}", f"{p.q:.0f}", "ML/yr; EPCOL")
-    line("tau", "full tax evaded (ISP+VAT)", f"{d.tau:.3f}", f"{p.tau:.3f}", "EUR/L; EPCOL 2025")
-    line("s", "cost price = seizure value", f"{d.cost:.3f}", f"{p.cost:.3f}", "EUR/L; EPCOL 2025")
-    line("share", "non-declared share (target)", f"{d.share:.3f}", f"{p.share:.3f}", "EPCOL average")
+    line(
+        "tau",
+        "full tax evaded (ISP+VAT)",
+        f"{d.tau:.3f}",
+        f"{p.tau:.3f}",
+        "EUR/L; EPCOL 2025",
+    )
+    line(
+        "s",
+        "cost price = seizure value",
+        f"{d.cost:.3f}",
+        f"{p.cost:.3f}",
+        "EUR/L; EPCOL 2025",
+    )
+    line(
+        "share",
+        "non-declared share (target)",
+        f"{d.share:.3f}",
+        f"{p.share:.3f}",
+        "EPCOL average",
+    )
     line("k_phi", "evader fine multiple", f"{d.k_phi:.1f}", f"{p.k_phi:.1f}", "assumed")
-    line("k_F", "treasury fine multiple", f"{d.k_fine:.1f}", f"{p.k_fine:.1f}", "assumed")
-    line("C", "enforcement cost coefficient", f"{COST_C:.2f}", f"{COST_C:.2f}", "M EUR; ~30 M budget")
+    line(
+        "k_F", "treasury fine multiple", f"{d.k_fine:.1f}", f"{p.k_fine:.1f}", "assumed"
+    )
+    line(
+        "C",
+        "enforcement cost coefficient",
+        f"{COST_C:.2f}",
+        f"{COST_C:.2f}",
+        "M EUR; ~30 M budget",
+    )
     print("  derived:")
     line("g", "per-litre saving (= tau)", f"{d.tau:.3f}", f"{p.tau:.3f}", "EUR/L")
-    line("phi", "sanction s + k_phi*tau", f"{d.cost + d.k_phi * d.tau:.3f}", f"{p.cost + p.k_phi * p.tau:.3f}", "EUR/L")
-    line("rho", "recovery (1+k_F)*tau", f"{(1 + d.k_fine) * d.tau:.3f}", f"{(1 + p.k_fine) * p.tau:.3f}", "EUR/L")
-    line("g/(g+phi)", "reward ratio", f"{ratio(d, d.tau):.3f}", f"{ratio(p, p.tau):.3f}", "-")
-    line("theta0", "implied current effort", f"{implied_theta(d):.3f}", f"{implied_theta(p):.3f}", "-")
+    line(
+        "phi",
+        "sanction s + k_phi*tau",
+        f"{d.cost + d.k_phi * d.tau:.3f}",
+        f"{p.cost + p.k_phi * p.tau:.3f}",
+        "EUR/L",
+    )
+    line(
+        "rho",
+        "recovery (1+k_F)*tau",
+        f"{(1 + d.k_fine) * d.tau:.3f}",
+        f"{(1 + p.k_fine) * p.tau:.3f}",
+        "EUR/L",
+    )
+    line(
+        "g/(g+phi)",
+        "reward ratio",
+        f"{ratio(d, d.tau):.3f}",
+        f"{ratio(p, p.tau):.3f}",
+        "-",
+    )
+    line(
+        "theta0",
+        "implied current effort",
+        f"{implied_theta(d):.3f}",
+        f"{implied_theta(p):.3f}",
+        "-",
+    )
     line("e*", "evaded volume", f"{d.share * d.q:.1f}", f"{p.share * p.q:.1f}", "ML/yr")
-    line("p*", "detection prob at optimum", f"{ratio(d, d.tau) / 2:.3f}", f"{ratio(p, p.tau) / 2:.3f}", "-")
+    line(
+        "p*",
+        "detection prob at optimum",
+        f"{ratio(d, d.tau) / 2:.3f}",
+        f"{ratio(p, p.tau) / 2:.3f}",
+        "-",
+    )
     budget = sum(0.5 * COST_C * implied_theta(s) ** 2 for s in segs)
-    print(f"  aggregate enforcement budget B = 0.5*C*sum(theta0^2) = {budget:.1f} M EUR")
+    print(
+        f"  aggregate enforcement budget B = 0.5*C*sum(theta0^2) = {budget:.1f} M EUR"
+    )
 
 
 def _style_axes(ax: plt.Axes) -> None:
@@ -337,7 +404,9 @@ def figure_revenue_gap(grid: np.ndarray) -> None:
     )
     ax.plot(grid, actual, color=BLUE, linewidth=2.0, label="Net revenue under evasion")
     ax.fill_between(grid, actual, compliance, color=BLUE, alpha=0.12)
-    ax.axvline(seg.tau, color=VERMILLION, linestyle=":", linewidth=1.0, label="Current rate")
+    ax.axvline(
+        seg.tau, color=VERMILLION, linestyle=":", linewidth=1.0, label="Current rate"
+    )
     ax.set_xlabel("Per-litre tax evaded on non-declaration, tau (euro/litre)")
     ax.set_ylabel("Million euro")
     ax.set_title("Revenue at risk widens with the tax (road diesel)")
@@ -394,7 +463,9 @@ def figure_enforcement() -> None:
         linewidth=2.0,
         label="Marginal enforcement cost",
     )
-    ax.axvline(theta0, color=VERMILLION, linestyle=":", linewidth=1.0, label="Current effort")
+    ax.axvline(
+        theta0, color=VERMILLION, linestyle=":", linewidth=1.0, label="Current effort"
+    )
     ax.plot([t_opt], [COST_C * t_opt], marker="o", color=BLUE)
     ax.set_xlabel("Enforcement effort, theta")
     ax.set_ylabel("Million euro per unit of theta")
@@ -460,7 +531,9 @@ def main() -> None:
     r_end = revenue(DIESEL, float(grid[-1]), implied_theta(DIESEL))
     r_mid = revenue(DIESEL, float(grid[len(grid) // 2]), implied_theta(DIESEL))
     monotone = "rising" if r_end > r_mid else "peaked"
-    print(f"\nRevenue at risk 2025: gross {gross_loss:.0f} M euro, net {net_loss:.0f} M euro")
+    print(
+        f"\nRevenue at risk 2025: gross {gross_loss:.0f} M euro, net {net_loss:.0f} M euro"
+    )
     print(f"Diesel revenue is {monotone} across the plausible range (peak beyond it)")
 
     budget = sum(0.5 * COST_C * implied_theta(seg) ** 2 for seg in segs)

@@ -7,6 +7,7 @@
 \documentclass[review,authoryear]{elsarticle}
 
 \usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry} % tighter margins than elsarticle review default
 \usepackage{amsmath,amssymb,amsthm,bm,booktabs}
 \usepackage{graphicx}
 \graphicspath{{figures/}}
@@ -51,11 +52,15 @@ comparative statics, an evasion-augmented Laffer condition, the marginal value o
 enforcement, and a water-filling rule for the enforcement budget that a greedy
 algorithm solves. Unobserved evasion is linked to an estimable consumption gap,
 so quantifying evasion and optimizing revenue form one pipeline. A calibration to
-Portuguese white-fuel data for 2025 puts the revenue at risk at 461 million euro
-gross and 304 million euro net of expected recovery, finds enforcement below its
-revenue-maximizing level, and shows that reallocating a fixed budget toward the
-larger base at risk raises revenue at no extra cost. The framework applies to any
-differentiated excise and any authority allocating a fixed inspection budget.
+Portuguese white-fuel data for 2025 puts the revenue at risk between about 260
+million euro on the volume netted of legal reduced-rate fuel and about 460 million
+euro on the gross industry average, some 170 and 300 million euro net of expected
+recovery. It finds road-diesel enforcement below its revenue-maximizing level, and
+shows that reallocating a fixed budget toward the larger base at risk raises
+revenue at no extra cost. A dynamic extension makes the
+diverted volume a state and the optimal enforcement state-contingent, front-loaded
+against persistent evasion. The framework applies to any differentiated excise and
+any authority allocating a fixed inspection budget.
 \end{abstract}
 
 \begin{keyword}
@@ -70,12 +75,15 @@ OR in government \sep Taxation \sep Bilevel programming \sep Stackelberg games
 \label{sec:intro}
 
 Excise on fuels funds a large share of public budgets, and tax authorities lose
-part of it to evasion. In the European Union the main channels are the
-non-declaration of fuel imported across a land border, where neither the excise
-nor the reverse-charge value added tax is paid, and the misuse of a legal
-low-rate variant such as marked gasoil. An industry study for Portugal puts the
+part of it to evasion. In the European Union the motives are several: the non-declaration of fuel
+imported across a land border, where neither the excise nor the reverse-charge
+value added tax is paid; the under-declaration of the volume carried against its
+electronic movement document; the misuse of a legal low-rate variant such as
+marked gasoil or refunded professional diesel; and the evasion of the regulatory
+charges that ride on the same litres, the biofuel-incorporation obligation and
+the strategic-reserve contribution. An industry study for Portugal puts the
 excise and value-added-tax loss from non-declared white-fuel imports at about
-1{,}121 million euro over 2023 to 2025 \citep{EPCOL2026}. The authority that
+1{,}122 million euro over 2023 to 2025 \citep{EPCOL2026}. The authority that
 collects the tax also fights the evasion, with two instruments: the statutory
 rate and the effort it spends on detection. Both are decisions, and both interact
 with how much distributors choose to divert. Setting them well is an optimization
@@ -125,29 +133,32 @@ statics, an evasion-augmented Laffer condition, the marginal value of
 enforcement, and a water-filling budget-allocation rule that a greedy algorithm
 solves. Third, a consumption-gap bridge that ties the optimization to observable
 fiscal data and corrects the industry estimator. Fourth, a calibrated Portuguese
-case study that puts the 2025 revenue at risk at 461 million euro gross and 304
-million euro net of recovery, finds enforcement below its revenue-maximizing
+case study that puts the 2025 revenue at risk between about 260 million euro on the
+reduced-rate-netted volume and about 460 million euro gross, 170 to 300 million
+euro net of recovery, finds road-diesel enforcement below its revenue-maximizing
 level, and shows that reallocating a fixed budget raises revenue at no extra
 cost. Fifth, a framework that applies beyond fuels, to any differentiated excise
 and any authority allocating a fixed inspection budget across products and entry
 points.
 
-Two findings stand out for policy. At Portuguese rates the revenue curve rises
-across the plausible range, so the lever for revenue is enforcement, not a rate
-cut. At the current calibration the marginal value of enforcement exceeds its
-cost, so enforcement is under-resourced and, for a fixed budget, misallocated
-toward the smaller base.
+Two findings stand out for policy. Across the observed range of rates the revenue
+curve rises, so within that range the lever for revenue is enforcement, not a rate
+cut; the linear detection form and a rate-inelastic legal base place no interior
+peak in range. For road diesel
+the marginal value of enforcement exceeds its cost, so enforcement is
+under-resourced there, and a fixed budget is better spent on the larger base; the
+gap narrows on the netted calibration and can close for petrol.
 
 The remainder of the paper is organized as follows. Section~\ref{sec:lit}
-positions the paper against the operational-research and public-economics
-literatures. Section~\ref{sec:model} presents the bilevel model, its MPEC
-reformulation, and the structural results. Section~\ref{sec:data} builds the
-consumption gap and the calibration from Portuguese fuel data.
-Section~\ref{sec:results} reports the numerical study. Section~\ref{sec:concl}
-concludes and states limitations.
+reviews the related literature. Section~\ref{sec:model} presents the bilevel
+model, its MPEC reformulation, and the structural results.
+Section~\ref{sec:data} builds the consumption gap and the calibration from
+Portuguese fuel data. Section~\ref{sec:results} reports the numerical study and a
+dynamic extension in which the diverted volume is a state.
+Section~\ref{sec:concl} concludes and states limitations.
 
 % =========================================================================== %
-\section{Related literature}
+\subsection{Related literature}
 \label{sec:lit}
 
 \paragraph{Tax evasion and its measurement}
@@ -161,28 +172,36 @@ introduce the evasion gap, the difference between partner-reported exports and
 home-reported imports, and \citet{JavorcikNarciso2008} show the gap responds more
 where products are hard to price-verify. For fuels, \citet{MarionMuehlegger2008}
 read evasion off the response to a marking technology, and \citet{Balios2026}
-relate fuel smuggling to the excise rate across the European Union. This work
-quantifies evasion and its drivers; it does not choose the authority's rate or
-enforcement.
+relate fuel smuggling to the excise rate across the European Union. In dynamic
+settings \citet{LinYang2001} and \citet{LevaggiMenoncin2013} trace how evasion
+responds to the rate over time, and \citet{GomisPorquerasEtal2014} derive the
+shadow economy as a general-equilibrium outcome. This work quantifies evasion and
+its drivers; it does not choose the authority's rate or enforcement.
 
 \paragraph{Optimal taxation and tax administration}
 \citet{CremerGahvari1993} embed evasion in the Ramsey commodity-tax problem, and
 \citet{KeenSlemrod2017} recast administration as an optimization with the
 enforcement elasticity of revenue as its sufficient statistic; \citet{Slemrod2019}
-surveys the evidence on enforcement technologies. These frameworks motivate our
-objective and the marginal value of enforcement, but they do not treat the
-enforcement budget as a resource to allocate across products and border points.
+surveys the evidence on enforcement technologies, and \citet{FeichtingerEtal2002}
+solve the intertemporal enforcement trade-off by optimal control for a single
+instrument. These frameworks motivate our objective and the marginal value of
+enforcement, but they do not treat the enforcement budget as a resource to
+allocate across products and border points.
 
 \paragraph{Stackelberg and inspection games, bilevel programming}
-The leader-follower structure is standard in operational research.
-\citet{AvenhausEtal2002} survey inspection games, and \citet{Tambe2011} develops
-Stackelberg security games with deployed allocation of limited inspection
-resources. The optimization side is bilevel programming
+The leader-follower structure is standard in operational research. Inspection
+games formalize the audit interaction
+\citep{AvenhausEtal1996,AvenhausEtal2002,DeutschEtal2019}, and Stackelberg
+security games allocate limited inspection resources against strategic
+adversaries \citep{Tambe2011,CasorranEtal2019}, a literature that
+\citet{HuntZhuang2024} review. The optimization side is bilevel programming
 \citep{ColsonEtal2007,Dempe2002} and its single-level MPEC form
-\citep{LuoEtal1996}. We use this machinery, and add the fiscal content that it
-usually lacks: an evasion base estimated from observable tax data, a physical
-per-litre penalty, and the joint choice of the rate and the enforcement
-allocation.
+\citep{LuoEtal1996}; closest to us, \citet{BardEtal2000} use a government-leader
+bilevel program to set biofuel tax credits, and operational research also sizes
+enforcement resources directly \citep{LiuEtal2019}. We use this machinery, and
+add the fiscal content that it usually lacks: an evasion base estimated from
+observable tax data, a physical per-litre penalty, and the joint choice of the
+rate and the enforcement allocation.
 
 % =========================================================================== %
 \section{The model}
@@ -194,7 +213,8 @@ distributors respond by choosing how much volume to divert out of the taxed base
 The authority does not observe the diverted volume; it observes an aggregate
 consumption gap that estimates it with noise. We treat the two tasks the title
 names, quantifying the diverted volume and optimizing revenue, as one problem.
-Figure~\ref{fig:model} shows the structure.
+Figure~\ref{fig:model} shows the structure and Figure~\ref{fig:causal} the causal
+mechanism behind it.
 
 \begin{figure}[t]
 \centering
@@ -203,6 +223,19 @@ Figure~\ref{fig:model} shows the structure.
 distributors respond; the diverted volume shows up in the observable consumption
 gap; the estimated gap parameterizes the authority's MPEC, closing the loop.}
 \label{fig:model}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\input{causal-diagram-body}
+\caption{Causal mechanism. The two policy levers act through separate channels,
+the tax through the per-litre saving $g=\tau$ and enforcement through detection
+$p(e,\theta)$, onto the distributor's diverted volume $e^{\ast}$, which sets both
+the revenue at risk and the observable consumption gap. Signed arrows are the
+comparative statics of Propositions~\ref{prop:br}--\ref{prop:cs}: a plus is a
+positive effect, a minus a negative one. The dashed loop closes the pipeline, the
+estimated gap re-parameterizing the optimization.}
+\label{fig:causal}
 \end{figure}
 
 \subsection{Setup and notation}
@@ -235,12 +268,20 @@ $R$ & expected net fiscal revenue \\
 \end{tabular}
 \end{table}
 
-On the non-declaration channel the distributor releases fuel without declaring
-it, so the per-litre saving is the full tax, $g_i=\tau_i$, and the evaded tax
-includes the reverse-charge VAT that is never self-assessed. On the
-reclassification channel the distributor declares road fuel as a legal low-rate
-variant, so $g_i=\Delta_i$, the rate differential. The analysis keeps $g_i$ as a
-nondecreasing function of the tax instrument and treats one channel at a time.
+The per-litre saving $g_i$ is the private gain from non-compliance, and it
+specializes to each motive the industry study documents \citep{EPCOL2026},
+collected in Table~\ref{tab:channels}. On the non-declaration channel the
+distributor releases fuel without declaring it, so $g_i=\tau_i$, the full tax,
+and the evaded amount includes the reverse-charge VAT that is never
+self-assessed; under-declaring the carried volume is the same channel on a
+fraction of the load. On the reclassification channel the distributor declares
+road fuel as a legal low-rate variant, so $g_i=\Delta_i$, the rate differential.
+The biofuel-incorporation and strategic-reserve obligations are per-litre charges
+on the same throughput, so their evasion carries the avoided charge as $g_i$.
+Detection differs by motive: customs interception with physical seizure for the
+fiscal channels, which the model treats, and direct administrative monitoring for
+the regulatory charges. The analysis keeps $g_i$ nondecreasing in the tax
+instrument and treats one channel at a time.
 
 \begin{assumption}[Detection technology]
 \label{as:detect}
@@ -347,7 +388,10 @@ maximizing \eqref{eq:BLobj} subject to \eqref{eq:BLcons}, \eqref{eq:stat} and
 \eqref{eq:comp}. The lower level is one-dimensional per segment, so the active
 set is easy to resolve; away from the bounds the interior response is the smooth
 function defined by \eqref{eq:foc}, and the problem reduces to a smooth nonlinear
-program in $(\bm\tau,\bm\theta)$.
+program in $(\bm\tau,\bm\theta)$. In the calibration of Section~\ref{sec:results}
+every segment is interior, so the complementarity conditions do not bind and the
+solution is the closed form of Appendix~\ref{app:calib}; the MPEC is the
+general-case formulation, and the interior case is what the numerical study solves.
 
 \subsection{Optimal tax and optimal enforcement}
 \label{sec:opt}
@@ -471,6 +515,48 @@ non-declaration at the border defeats both the ISP and the VAT. Enforcement
 combines the electronic movement and control system, transport-document checks,
 and roadside marker tests.
 
+\begin{table}[t]
+\centering
+\caption{Evasion motives in \citet{EPCOL2026} and their mapping to the model. The
+per-litre saving $g_i$ is the private gain from the motive; detection is customs
+interception with physical seizure for the fiscal channels and administrative
+monitoring by the reserve agency for the regulatory charges.}
+\label{tab:channels}
+\begin{tabular}{lll}
+\toprule
+Motive & Per-litre saving $g_i$ & Detection \\
+\midrule
+Non-declared import & $\tau$ (ISP $+$ reverse-charge VAT) & customs interception \\
+Under-declared volume & $\tau$ on the concealed litres & customs interception \\
+Reclassification & rate differential $\Delta$ & marker test, refund audit \\
+Biofuel shortfall & avoided title cost per litre & administrative \\
+Reserve avoidance & avoided reserve charge per litre & administrative \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The study documents five motives, mapped to the model in
+Table~\ref{tab:channels}. The first three are fiscal and share the customs
+enforcement technology of Section~\ref{sec:model}: non-declared import evades the
+full ISP and reverse-charge VAT; under-declaration conceals part of the carried
+volume against its electronic movement document; and reclassification declares
+road fuel as marked gasoil or claims the professional-diesel refund, evading the
+rate differential. The last two are regulatory charges the reserve agency
+monitors directly, so their detection is administrative rather than
+probabilistic: the biofuel-incorporation shortfall, penalized at about 103
+million euro over the period, and the unpaid strategic-reserve contribution,
+about 7 million euro. Two further features the study records fall outside the
+taxed-volume mechanism: the missing or incorrect transport document that enables
+the fiscal channels, and the biofuel title double-counting that lets a
+low-incorporation operator buy surplus titles. The lower Spanish ISP and VAT are
+a legal cross-border price gap, a driver of the incentive rather than evasion
+itself. The calibration in Section~\ref{sec:calibration} covers the two largest
+fiscal channels; the regulatory charges enter the same private-saving logic under
+administrative detection and are left to the extension in
+Section~\ref{sec:concl}. Treating one channel at a time sets aside substitution
+between them, the road-diesel-to-marked-gasoil switch that the netting in
+Section~\ref{sec:netting} shows is material.
+
 \subsection{The gap estimator and its reconstruction}
 \label{sec:estimation}
 
@@ -524,9 +610,10 @@ volume. For 2025, netting 100 to 300 ML of reduced-rate volume lowers the
 corrected upper bound from 795 to between 695 and 495 ML; netting the full excess
 against the perception floor of 311 ML scales the 2025 revenue at risk from about
 460 to about 260 million euro. Identifying the reduced-rate volume needs the
-professional-diesel refund series from the tax authority. Until then the average
-is the working estimate and the bounds frame the uncertainty, consistent with the
-remark after \eqref{eq:gap}.
+professional-diesel refund series from the tax authority. We therefore read the
+netted figure, about $260$ million euro gross for 2025, as the central estimate,
+and the gross EPCOL average, about $460$ million euro, as an upper bound; the
+results below report both, consistent with the remark after \eqref{eq:gap}.
 
 \subsection{Calibration}
 \label{sec:calibration}
@@ -536,18 +623,24 @@ channel, from the 2025 figures in \citet{EPCOL2026}: the ISP and VAT shares of
 the retail price, the sales volumes, and the non-declared volume. Detection is
 $p_i(\ev_i,\theta_i)=\theta_i\,\ev_i/\Q_i$, which gives the closed-form response
 $\ev_i^\ast=(\Q_i/2\theta_i)\,g_i/(g_i+\varphi_i)$; the current non-declared share
-implies the current effort. The sanction is $\varphi_i=s_i+k_\varphi g_i$ with
+implies the current effort. Potential throughput $\Q_i$ is legal sales plus evaded
+volume, so the share $\ev_i^\ast/\Q_i$ is the evaded fraction of what would be
+taxed under full declaration. The sanction is $\varphi_i=s_i+k_\varphi g_i$ with
 $s_i$ the pre-tax cost price (the seizure value), and the recovery uses
 $F_i=k_F g_i$. Enforcement costs $\kappa_i(\theta_i)=\tfrac12 C\theta_i^2$.
-Table~\ref{tab:calib} lists the values; the penalty and cost parameters are
-assumed and are varied in Section~\ref{sec:results}.
+Table~\ref{tab:calib} lists the values. The penalty and enforcement-cost
+parameters are grounded in statute and the tax-administration cost literature;
+Appendix~\ref{app:calib} derives every row and gives the sources, and
+Section~\ref{sec:results} varies the penalty and cost parameters over their
+statutory and cost ranges.
 
 \begin{table}[t]
 \centering
 \caption{Calibration parameters, 2025. Data rows from \citet{EPCOL2026}; penalty
-and cost parameters assumed; derived rows computed from the rows above. The
-implied aggregate enforcement budget is $B=\tfrac12 C\sum_i\theta_{0,i}^2=30.0$
-million euro.}
+and enforcement-cost parameters from statute and the tax-administration cost
+literature (Appendix~\ref{app:calib}); derived rows computed from the rows above.
+The implied aggregate enforcement budget is
+$B=\tfrac12 C\sum_i\theta_{0,i}^2=30.0$ million euro.}
 \label{tab:calib}
 \begin{tabular}{llrrl}
 \toprule
@@ -559,10 +652,10 @@ $\tau$ & full tax evaded (ISP + VAT) & 0.802 & 0.955 & euro/L; EPCOL 2025 \\
 $s$ & cost price, the seizure value & 0.777 & 0.752 & euro/L; EPCOL 2025 \\
 $\ev^\ast/\Q$ & non-declared share (target) & 7.1\% & 5.8\% & EPCOL average \\
 \midrule
-\multicolumn{5}{l}{\emph{Assumed}}\\
-$k_\varphi$ & evader fine multiple & 1.0 & 1.0 & --- \\
-$k_F$ & treasury fine multiple & 1.0 & 1.0 & --- \\
-$C$ & enforcement cost coefficient & 3.95 & 3.95 & M euro; set to a 30 M budget \\
+\multicolumn{5}{l}{\emph{Statute- and literature-sourced}}\\
+$k_\varphi$ & evader fine multiple & 1.0 & 1.0 & RGIT art.~114; \citet{Yitzhaki1974} \\
+$k_F$ & treasury fine multiple & 1.0 & 1.0 & RGIT art.~114 \\
+$C$ & enforcement cost coefficient & 3.95 & 3.95 & M euro; from $B$, App.~\ref{app:C} \\
 \midrule
 \multicolumn{5}{l}{\emph{Derived}}\\
 $g=\tau$ & per-litre saving & 0.802 & 0.955 & euro/L \\
@@ -577,19 +670,27 @@ $p^\ast$ & detection at the optimum & 0.168 & 0.179 & --- \\
 \end{table}
 
 % =========================================================================== %
-\section{Numerical study}
+\section{Numerical study and a dynamic extension}
 \label{sec:results}
 
-Table~\ref{tab:results} reports the calibrated results. The revenue at risk in
-2025 is 461 million euro gross, the tax on the evaded volume, and 304 million
-euro net of the expected recovery on detected evasion. The gross figure
-reproduces the \citet{EPCOL2026} total of about 459 million euro, which is the
-calibration check, since $\tau$ and the evaded volume come from that study. The
-net figure is the model's own object and is one third smaller.
+Table~\ref{tab:results} reports the calibrated results on the gross EPCOL average,
+the upper bound. The 2025 revenue at risk is then 461 million euro gross, the tax
+on the evaded volume, and 304 million euro net of the expected recovery on detected
+evasion. Netted of legal reduced-rate volume (Section~\ref{sec:netting}) the
+central figures are about 260 million euro gross and 170 million euro net. The
+gross upper-bound figure equals the \citet{EPCOL2026} total of about 459 million
+euro by construction, since $\tau$ and the evaded volume are taken from that study,
+so it confirms that the calibration reproduces its source, not the model against
+independent data. The recovery in the net figure includes the fine $F$, a
+deterrent transfer, so gross and net bracket whether the penalty counts as revenue.
 
 \begin{table}[t]
 \centering
-\caption{Calibrated results, 2025 (million euro unless noted).}
+\caption{Calibrated results, 2025 (million euro unless noted), on the gross EPCOL
+average (upper bound). Netted of legal reduced-rate volume the 2025 totals are
+about $260$ gross and $170$ net; the implied current effort is then
+$\theta_0\approx 4.2$ (diesel) and $5.5$ (petrol). Columns may not sum to totals
+because of rounding.}
 \label{tab:results}
 \begin{tabular}{lrrrrr}
 \toprule
@@ -606,8 +707,17 @@ Figure~\ref{fig:revgap} plots full-compliance revenue $\tau\Q$ against net
 revenue under evasion for diesel. The gap is the revenue at risk, and it widens
 with the rate. Under this calibration net revenue rises across the plausible
 range of $\tau$, so the interior peak of Proposition~\ref{prop:laffer} lies
-beyond it. At Portuguese rates the fuel tax sits on the rising part of the
-revenue curve, so the lever for revenue is enforcement, not a rate cut.
+beyond it. Two features hold the peak out of range. The detection form is linear,
+so the evasion base erodes too little to place an interior maximum; and potential
+throughput $\Q_i$ is fixed as the rate moves, so the taxed quantity
+$\Q_i-\ev_i^\ast$ falls only through evasion, not through the demand response that
+produces the textbook Laffer peak. A legal base that fell with the rate could bend
+the curve. At the short-run price elasticity of fuel demand, near $-0.1$ to $-0.3$
+\citep{HavranekEtal2012}, the mechanical loss from a rate cut outweighs the demand
+gain, so the direction survives, and the reading is a statement about the observed
+range under inelastic legal demand, not a located maximum. Within that range the
+fuel tax sits on the rising part of the revenue curve, so the lever for revenue is
+enforcement, not a rate cut.
 Figure~\ref{fig:evasion} shows the non-declared share rising with the rate for
 both fuels, the comparative static of Proposition~\ref{prop:cs}.
 
@@ -626,13 +736,16 @@ both fuels, the comparative static of Proposition~\ref{prop:cs}.
 \end{figure}
 
 Figure~\ref{fig:enf} plots the marginal value of enforcement against its marginal
-cost for diesel. The two cross at $\theta^\ast\approx 5.2$, well above the current
-effort of 2.37, so enforcement pays for itself far beyond where it now sits, the
-reading of Proposition~\ref{prop:mve}. Figure~\ref{fig:alloc} compares the
+cost for diesel. The two cross at the unconstrained optimum $\theta^\ast\approx 5.2$,
+above the current effort of 2.37 (or 4.2 on the netted calibration), so enforcement
+pays for itself beyond where it now sits, the reading of Proposition~\ref{prop:mve};
+the gap is smaller on the netted calibration, and for petrol the netted current
+effort already reaches its lower optimum. Figure~\ref{fig:alloc} compares the
 current effort with the water-filling optimum of Proposition~\ref{prop:alloc} at
-a fixed 30 million euro budget. The optimum moves effort from petrol to diesel,
-the larger base with more revenue at risk, and raises revenue by 34 million euro
-at no extra cost.
+a fixed 30 million euro budget. This budget-constrained optimum, distinct from the
+unconstrained $\theta^\ast\approx 5.2$, moves effort from petrol to diesel, the
+larger base with more revenue at risk, and raises revenue by 34 million euro at no
+extra cost.
 
 \begin{figure}[t]
 \centering
@@ -651,10 +764,127 @@ at no extra cost.
 The results rest on an illustrative calibration. The evasion share drives the
 revenue at risk one for one: at the EPCOL bounds, 4 percent and about 10 percent,
 the gross figure runs from near 260 to near 660 million euro, against 461 at the
-7 percent average. The penalty and cost parameters move the levels and the
-optimal effort, not the direction of the results. The calibration uses the EPCOL
+7 percent average. Varied over their statutory and cost ranges, the penalty and
+cost parameters move the levels and the optimal effort, not the direction of the
+results. The calibration uses the EPCOL
 average, an interested-party figure, and does not net the legal reduced-rate
 volume from the gap; doing so would lower the estimate.
+
+% =========================================================================== %
+\subsection{A dynamic extension}
+\label{sec:dynamic}
+
+The static model sets enforcement once. When evasion is persistent, because
+smuggling routes and capacity take time to build and unwind, enforcement earns a
+second return: a smaller diverted volume today is a smaller state tomorrow. We
+cast the authority's problem as a discounted dynamic program with the diverted
+volume as the state and enforcement as the control, and recover the static model
+as the no-persistence limit.
+
+\subsubsection{Recursive formulation}
+\label{sec:dyn-model}
+Fix the tax and one segment, and let time be discrete with discount
+$\beta\in(0,1)$. A throughput shock $\omega\in\Omega$ follows a Markov chain with
+transition $\Pi$ and scales the base at risk to $\Q(\omega)=\omega\bar\Q$. The
+inherited diverted volume $\ev_{-1}$ is the endogenous state. Given the chosen
+effort $\theta$, this period's diverted volume adjusts partially toward the
+static best response \eqref{eq:app-estar},
+\begin{equation}
+\label{eq:dyn-adjust}
+\ev(\theta)=(1-\lambda)\,\ev_{-1}+\lambda\,\ev^\circ(\theta,\omega),\qquad
+\ev^\circ(\theta,\omega)=\frac{\Q(\omega)}{2\theta}\,r,
+\end{equation}
+with adjustment speed $\lambda\in(0,1]$; at $\lambda=1$ the diverted volume jumps
+to its best response each period and the model is the static one. The per-period
+net revenue is
+$\pi(\ev,\theta,\omega)=\tau(\Q(\omega)-\ev)+p\,\rho\,\ev-\tfrac12 C\theta^2$
+with $p=\theta\ev/\Q(\omega)$, and the value solves
+\begin{equation}
+\label{eq:dyn-bellman}
+W(\ev_{-1},\omega)=\max_{\theta\ge 0}\ \pi(\ev(\theta),\theta,\omega)
++\beta\sum_{\omega'}\Pi(\omega'\mid\omega)\,W(\ev(\theta),\omega').
+\end{equation}
+
+\begin{proposition}[Well-posed dynamic program]
+\label{prop:dp}
+On a compact state space the Bellman operator in \eqref{eq:dyn-bellman} is a
+contraction of modulus $\beta$, so $W$ exists, is unique, and value iteration
+converges to it. At $\lambda=1$ the program separates across periods and its
+solution is the static optimum of Section~\ref{sec:opt}.
+\end{proposition}
+
+\begin{proof}
+The Bellman operator is a monotone, discounting self-map of the bounded
+continuous functions on a forward-invariant compact state space, hence a
+contraction; Appendix~\ref{app:dp} verifies Blackwell's conditions, applies the
+Banach fixed-point theorem to get a unique value function reached by value
+iteration, and proves the $\lambda=1$ reduction in full.
+\end{proof}
+
+\subsubsection{State-contingent enforcement}
+\label{sec:dyn-foc}
+Writing $\ev'(\theta)=\lambda\,\partial\ev^\circ/\partial\theta<0$, a first-order
+condition of \eqref{eq:dyn-bellman}, where the value function is differentiable in
+the state, is
+\begin{equation}
+\label{eq:dyn-foc}
+\frac{\partial\pi}{\partial\theta}
++\ev'(\theta)\Bigl[\frac{\partial\pi}{\partial\ev}
++\beta\sum_{\omega'}\Pi(\omega'\mid\omega)\,\frac{\partial W}{\partial\ev'}\Bigr]=0 .
+\end{equation}
+The condition presumes $\partial W/\partial\ev'$ exists. Appendix~\ref{app:dp}
+establishes that $W$ is continuous and unique, not that it is differentiable, and
+the recovery term $\rho\theta\ev^2/\Q$ makes $\pi$ convex in the state, so the
+concavity route to a smooth value function is closed. We read \eqref{eq:dyn-foc}
+as an interpretation; the policy in Section~\ref{sec:dyn-num} is computed by value
+iteration on \eqref{eq:dyn-bellman}, which does not use it.
+
+The bracket is the total marginal value of the diverted state, current plus
+discounted future. Its within-period part $\partial\pi/\partial\ev=-\tau+2\rho p$
+is nonpositive where detection stays below $\tau/(2\rho)$, equal to $0.25$ at
+$k_F=1$; past that threshold the recovery $\rho=2\tau$ turns a larger evasion stock
+into a future seizure gain, an over-recovery that is an artifact of $k_F=1$. The
+calibrated steady state sits inside this region, with detection about $0.17$, while
+the transient from the 2025 state runs above it, reaching about $0.30$, so the
+within-period part is positive there. What signs the dynamic premium is the
+continuation part, $\beta\sum_{\omega'}\Pi(\omega'\mid\omega)\,\partial W/\partial\ev'$,
+which is negative because a larger inherited stock lowers future value. With
+$\ev'(\theta)<0$, that negative continuation is a nonnegative addition to the
+marginal value of enforcement, one the static problem ($\beta=0$, or $\lambda=1$)
+omits, so the dynamic optimum sets a higher effort than the myopic rule wherever
+evasion persists, and the gap grows with the inherited diverted volume and with the
+throughput shock.
+
+\subsubsection{Numerical illustration}
+\label{sec:dyn-num}
+We solve \eqref{eq:dyn-bellman} for road diesel at the 2025 calibration, with
+$\beta=0.95$, $\lambda=0.5$, and a three-state throughput shock
+$\omega\in\{0.9,1,1.1\}$ on a persistent chain. Figure~\ref{fig:dynamic} plots
+the optimal effort against the inherited diverted volume. At the 2025 state
+($\ev/\Q=7.1\%$, $\omega=1$) the dynamic optimum is $\theta=6.10$, above the
+static optimum $5.21$ and the myopic $5.81$; it falls below the static level when
+the inherited stock is small, so enforcement is state-contingent and
+front-loaded rather than uniformly higher. A myopic authority, which ignores the
+continuation value, settles at a higher steady-state diverted share, $3.56\%$
+against $3.25\%$ under the dynamic policy, and forgoes about $21$ million euro in
+discounted revenue, some $0.4\%$ of the present value of the revenue at risk.
+Against the constant static optimum the gain is smaller, about $5$ million euro,
+because that rule already internalizes the within-period deterrence; the dynamic
+premium is the value of front-loading enforcement against a persistent state, and
+it grows with the persistence of evasion (a lower $\lambda$) and the authority's
+patience (a higher $\beta$). The shock process and the adjustment speed are
+illustrative, and the reading holds where adjustment is fast enough that
+deterrence still disciplines effort within the period.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\linewidth]{dynamic-policy.pdf}
+\caption{Optimal enforcement against the inherited diverted volume (road diesel,
+$\omega=1$): the dynamic optimum rises with the state and stays above the myopic
+rule; the horizontal line is the static optimum and the vertical line marks the
+2025 calibration.}
+\label{fig:dynamic}
+\end{figure}
 
 % =========================================================================== %
 \section{Conclusions}
@@ -667,41 +897,249 @@ Laffer condition, the marginal value of enforcement, and a water-filling
 allocation that a greedy algorithm solves. A consumption gap links the
 unobserved evasion to observable fiscal data, so quantification and optimization
 form one pipeline. The Portuguese calibration puts the 2025 revenue at risk at
-461 million euro gross and 304 million net, finds enforcement below its optimum,
-and shows that reallocating a fixed budget toward the larger base raises revenue
-at no extra cost.
+about 260 million euro gross on the reduced-rate-netted volume and about 460
+million euro on the gross industry average, 170 to 300 million net, finds
+road-diesel enforcement below its optimum, and shows that reallocating a fixed
+budget toward the larger base raises revenue at no extra cost.
 
 The study has limits. The calibration is illustrative and rests on an
-interested-party estimate that has not been netted of legal reduced-rate volume;
+interested-party estimate; the central case nets the legal reduced-rate volume,
+and the gross average is reported as an upper bound;
 a top-down consumption gap identifies bounds, not a point, without
-transaction-level data. Detection is linear in the diverted volume, so no
-interior Laffer peak arises in range. Three extensions follow: a robust
-counterpart that maximizes worst-case revenue over an uncertainty set for the
-evasion response; a dynamic version in which diverted volume is a state and
-enforcement a control; and an estimation section that builds the gap from the
-introduction-for-consumption series of the national reserve agency and the excise
-revenue series of the central bank, and nets the reduced-rate volume before
-calibration.
+transaction-level data. Detection is linear in the diverted volume and potential
+throughput does not respond to the rate, so the only Laffer channel is evasion
+erosion and no interior peak arises in range; a demand response could bend the
+curve, though the low short-run price elasticity of fuel demand
+\citep{HavranekEtal2012} leaves the direction intact. Section~\ref{sec:dynamic} develops the
+dynamic version, in which the diverted volume is a state and enforcement a
+control, and finds the optimal enforcement state-contingent and front-loaded.
+Two extensions remain: a robust counterpart that maximizes worst-case revenue
+over an uncertainty set for the evasion response, and an estimation section that
+builds the gap from the introduction-for-consumption series of the national
+reserve agency and the excise revenue series of the central bank, and nets the
+reduced-rate volume before calibration.
 
 % =========================================================================== %
 \bibliographystyle{elsarticle-harv}
 \begin{thebibliography}{99}
 \bibitem[Allingham and Sandmo(1972)]{AllinghamSandmo1972} Allingham, M. G., \& Sandmo, A. (1972). Income tax evasion: A theoretical analysis. \emph{Journal of Public Economics}, 1(3--4), 323--338.
+\bibitem[Autoridade Tribut\'aria e Aduaneira(2022)]{ATRA2022} Autoridade Tribut\'aria e Aduaneira (2022). \emph{Relat\'orio de Atividades 2021}. Lisboa: AT.
+\bibitem[Avenhaus et~al.(1996)]{AvenhausEtal1996} Avenhaus, R., Canty, M., Kilgour, D. M., von Stengel, B., \& Zamir, S. (1996). Inspection games in arms control. \emph{European Journal of Operational Research}, 90(3), 383--394.
 \bibitem[Avenhaus et~al.(2002)]{AvenhausEtal2002} Avenhaus, R., von Stengel, B., \& Zamir, S. (2002). Inspection games. In \emph{Handbook of Game Theory with Economic Applications} (Vol.~3, pp.~1947--1987). Elsevier.
 \bibitem[Balios et~al.(2026)]{Balios2026} Balios, D., et~al. (2026). Fuel sector tax evasion and smuggling in the European Union. \emph{International Journal of the Economics of Business} (online first).
+\bibitem[Bard et~al.(2000)]{BardEtal2000} Bard, J. F., Plummer, J., \& Sourie, J.-C. (2000). A bilevel programming approach to determining tax credits for biofuel production. \emph{European Journal of Operational Research}, 120(1), 30--46.
+\bibitem[Casorr\'an et~al.(2019)]{CasorranEtal2019} Casorr\'an, C., Fortz, B., Labb\'e, M., \& Ord\'o\~nez, F. (2019). A study of general and security Stackelberg game formulations. \emph{European Journal of Operational Research}, 278(3), 855--868.
 \bibitem[Colson et~al.(2007)]{ColsonEtal2007} Colson, B., Marcotte, P., \& Savard, G. (2007). An overview of bilevel optimization. \emph{Annals of Operations Research}, 153(1), 235--256.
 \bibitem[Cremer and Gahvari(1993)]{CremerGahvari1993} Cremer, H., \& Gahvari, F. (1993). Tax evasion and optimal commodity taxation. \emph{Journal of Public Economics}, 50(2), 261--275.
 \bibitem[Dempe(2002)]{Dempe2002} Dempe, S. (2002). \emph{Foundations of Bilevel Programming}. Kluwer.
+\bibitem[Deutsch et~al.(2019)]{DeutschEtal2019} Deutsch, Y., Goldberg, N., \& Perlman, Y. (2019). Incorporating monitoring technology and on-site inspections into an $n$-person inspection game. \emph{European Journal of Operational Research}, 274(2), 627--637.
 \bibitem[EPCOL(2026)]{EPCOL2026} EPCOL (2026). \emph{Irregularidades operacionais e regulatorias no Sistema Petrolifero Nacional}. Associacao de Empresas Portuguesas de Combustiveis e Lubrificantes.
+\bibitem[Feichtinger et~al.(2002)]{FeichtingerEtal2002} Feichtinger, G., Grienauer, W., \& Tragler, G. (2002). Optimal dynamic law enforcement. \emph{European Journal of Operational Research}, 141(1), 58--69.
 \bibitem[Fisman and Wei(2004)]{FismanWei2004} Fisman, R., \& Wei, S.-J. (2004). Tax rates and tax evasion: Evidence from ``missing imports'' in China. \emph{Journal of Political Economy}, 112(2), 471--496.
 \bibitem[Fox(1966)]{Fox1966} Fox, B. (1966). Discrete optimization via marginal analysis. \emph{Management Science}, 13(3), 210--216.
+\bibitem[Gomis-Porqueras et~al.(2014)]{GomisPorquerasEtal2014} Gomis-Porqueras, P., Peralta-Alva, A., \& Waller, C. (2014). The shadow economy as an equilibrium outcome. \emph{Journal of Economic Dynamics and Control}, 41, 1--19.
+\bibitem[Havranek et~al.(2012)]{HavranekEtal2012} Havranek, T., Irsova, Z., \& Janda, K. (2012). Demand for gasoline is more price-inelastic than commonly thought. \emph{Energy Economics}, 34(1), 201--207.
+\bibitem[Hunt and Zhuang(2024)]{HuntZhuang2024} Hunt, K., \& Zhuang, J. (2024). A review of attacker-defender games: Current state and paths forward. \emph{European Journal of Operational Research}, 313(2), 401--417.
 \bibitem[Javorcik and Narciso(2008)]{JavorcikNarciso2008} Javorcik, B. S., \& Narciso, G. (2008). Differentiated products and evasion of import tariffs. \emph{Journal of International Economics}, 76(2), 208--222.
 \bibitem[Keen and Slemrod(2017)]{KeenSlemrod2017} Keen, M., \& Slemrod, J. (2017). Optimal tax administration. \emph{Journal of Public Economics}, 152, 133--142.
+\bibitem[Levaggi and Menoncin(2013)]{LevaggiMenoncin2013} Levaggi, R., \& Menoncin, F. (2013). Optimal dynamic tax evasion. \emph{Journal of Economic Dynamics and Control}, 37(11), 2157--2167.
+\bibitem[Lin and Yang(2001)]{LinYang2001} Lin, W.-Z., \& Yang, C. C. (2001). A dynamic portfolio choice model of tax evasion: Comparative statics of tax rates and its implication for economic growth. \emph{Journal of Economic Dynamics and Control}, 25(11), 1827--1840.
+\bibitem[Liu et~al.(2019)]{LiuEtal2019} Liu, Z., Liu, J., Zhai, X., \& Wang, G. (2019). Police staffing and workload assignment in law enforcement using multi-server queueing models. \emph{European Journal of Operational Research}, 276(2), 614--625.
 \bibitem[Luo et~al.(1996)]{LuoEtal1996} Luo, Z.-Q., Pang, J.-S., \& Ralph, D. (1996). \emph{Mathematical Programs with Equilibrium Constraints}. Cambridge University Press.
 \bibitem[Marion and Muehlegger(2008)]{MarionMuehlegger2008} Marion, J., \& Muehlegger, E. (2008). Measuring illegal activity and the effects of regulatory innovation: Tax evasion and the dyeing of untaxed diesel. \emph{Journal of Political Economy}, 116(4), 633--666.
+\bibitem[OECD(2025)]{OECDTaxAdmin} OECD (2025). \emph{Tax Administration 2025: Comparative Information on OECD and Other Economies}. Paris: OECD Publishing.
+\bibitem[Portugal(2001)]{RGIT2001} Portugal (2001). Regime Geral das Infra\c{c}\~oes Tribut\'arias (RGIT), Lei 15/2001, arts.~18, 19, 96, 109, 114. Di\'ario da Rep\'ublica.
 \bibitem[Slemrod(2019)]{Slemrod2019} Slemrod, J. (2019). Tax compliance and enforcement. \emph{Journal of Economic Literature}, 57(4), 904--954.
 \bibitem[Tambe(2011)]{Tambe2011} Tambe, M. (2011). \emph{Security and Game Theory: Algorithms, Deployed Systems, Lessons Learned}. Cambridge University Press.
 \bibitem[Yitzhaki(1974)]{Yitzhaki1974} Yitzhaki, S. (1974). A note on income tax evasion: A theoretical analysis. \emph{Journal of Public Economics}, 3(2), 201--202.
 \end{thebibliography}
+
+% =========================================================================== %
+\appendix
+\section{Derivation of the calibration}
+\label{app:calib}
+
+This appendix derives every quantity in Table~\ref{tab:calib} from the model and
+the data, so that no row is a free assumption. The detection technology is the
+linear-in-share form of Section~\ref{sec:calibration},
+$p_i(\ev_i,\theta_i)=\theta_i\ev_i/\Q_i$, which satisfies
+Assumption~\ref{as:detect}, and the enforcement cost is the quadratic
+$\kappa_i(\theta_i)=\tfrac12 C\theta_i^2$ of Assumption~\ref{as:cost}.
+
+\subsection{Closed-form best response}
+\label{app:br}
+With $p_i=\theta_i\ev_i/\Q_i$ we have $\partial p_i/\partial\ev_i=\theta_i/\Q_i$,
+so the interior first-order condition \eqref{eq:foc} becomes
+$2\theta_i\ev_i/\Q_i=g_i/(g_i+\varphi_i)$ and
+\begin{equation}
+\label{eq:app-estar}
+\ev_i^\ast=\frac{\Q_i}{2\theta_i}\,r_i,\qquad r_i\equiv\frac{g_i}{g_i+\varphi_i},
+\end{equation}
+with $r_i$ the reward ratio; the response is interior when $r_i<2\theta_i$.
+
+\subsection{Sanction and recovery from the penalty law}
+\label{app:penalty}
+On the non-declaration channel the saving is the full evaded tax, $g_i=\tau_i$.
+If detected, the distributor loses the seized fuel, worth the pre-tax cost price
+$s_i$, and pays a fine proportional to the evaded tax, so
+$\varphi_i=s_i+k_\varphi\tau_i$; the treasury recovers $\rho_i=\tau_i+F_i$ with
+$F_i=k_F\tau_i$, hence $\rho_i=(1+k_F)\tau_i$. The two multiples are not free. The
+seized fuel is forfeit to the Treasury under the Portuguese General Regime of Tax
+Infractions, arts.~18--19 \citep{RGIT2001}, which the model books as $s_i$. The
+monetary fine is proportional to the evaded tax: the general tax-infraction
+provision (RGIT art.~114) sets it between the tax in default and its double, so
+$k_\varphi\in[1,2]$. This is the evaded-tax penalty base of
+\citet{Yitzhaki1974}, and comparative statute brackets it, from civil-fraud
+penalties near $0.2$ to $0.75$ of the underpayment to about twice the evaded tax
+\citep{Slemrod2019}. We take the lower statutory bound, $k_\varphi=k_F=1$, and
+vary it over $[1,2]$ in Section~\ref{sec:results}. The fuel-specific offence
+(RGIT art.~109) is instead a fixed euro range, so the proportional form is drawn
+from the general provision and comparative practice, not the fuel article. With
+the 2025 data $\varphi=1.579$, $\rho=1.604$ for diesel and $\varphi=1.707$,
+$\rho=1.910$ for petrol, giving $r=0.337$ and $r=0.359$.
+
+\subsection{Current effort and detection from the observed share}
+\label{app:theta0}
+Let $\sigma_i\equiv\ev_i^\ast/\Q_i$ be the observed non-declared share. Solving
+\eqref{eq:app-estar} for $\theta_i$,
+\begin{equation}
+\label{eq:app-theta0}
+\theta_{0,i}=\frac{r_i}{2\sigma_i},
+\end{equation}
+so the current effort is inferred, not set: $\theta_0=0.337/0.142=2.37$ for
+diesel and $3.09$ for petrol. Detection at the calibrated point is then
+\begin{equation}
+\label{eq:app-pstar}
+p_i^\ast=\theta_{0,i}\sigma_i=\frac{r_i}{2},
+\end{equation}
+half the reward ratio: $0.168$ for diesel and $0.179$ for petrol. These lie above
+the four to five per cent hit rates of random roadside fuel checks, as a targeted
+rather than random catch probability, and remain a modeling assumption
+consistent with the fuel-enforcement evidence \citep{MarionMuehlegger2008}.
+
+\subsection{Enforcement cost coefficient from the budget}
+\label{app:C}
+With $\kappa_i=\tfrac12 C\theta_i^2$ and $B=\sum_i\kappa_i(\theta_{0,i})$, the
+coefficient is pinned by the budget:
+\begin{equation}
+\label{eq:app-C}
+C=\frac{2B}{\sum_i\theta_{0,i}^2}.
+\end{equation}
+The OECD reports the cost of collection at under one per cent of net revenue
+\citep{OECDTaxAdmin}, and the Portuguese tax authority reports operating costs
+near $1.3$ per cent of revenue collected \citep{ATRA2022}; against annual ISP
+receipts of the order of $3.5$ billion euro, a fuel-excise enforcement budget of
+$B=30$ million euro is below one per cent of that revenue. With
+$\sum_i\theta_{0,i}^2=2.37^2+3.09^2=15.19$, \eqref{eq:app-C} gives
+$C=60/15.19=3.95$ million euro.
+
+\subsection{Revenue at risk, gross and net}
+\label{app:risk}
+Gross revenue at risk in segment $i$ is the tax on the evaded volume,
+$\tau_i\ev_i^\ast$; expected recovery on the detected part is
+$p_i^\ast\rho_i\ev_i^\ast$, so net revenue at risk is
+$\tau_i\ev_i^\ast\bigl(1-p_i^\ast(1+k_F)\bigr)$. At $k_\varphi=k_F=1$,
+\eqref{eq:app-pstar} gives $p_i^\ast(1+k_F)=r_i$, so the net fraction is
+$1-r_i=\varphi_i/(\tau_i+\varphi_i)$ and
+\begin{equation}
+\text{net at risk}_i=\tau_i\ev_i^\ast\,\frac{\varphi_i}{\tau_i+\varphi_i}.
+\end{equation}
+For diesel this is $354.8\times(1.579/2.381)=235$ and for petrol
+$106.7\times(1.707/2.662)=68$ million euro, totalling $304$ against a gross $461$.
+
+\subsection{Interior enforcement optimum}
+\label{app:opt}
+Fixing $\bm\tau$ and substituting $p_i=\theta_i\ev_i/\Q_i$ and
+\eqref{eq:app-estar} into \eqref{eq:dRdtheta}, with
+$p_i\ev_i^\ast=\Q_i r_i^2/(4\theta_i)$,
+\begin{equation}
+\frac{\partial R}{\partial\theta_i}
+=\frac{\Q_i r_i}{4\theta_i^2}\bigl(2\tau_i-\rho_i r_i\bigr)-C\theta_i,
+\end{equation}
+so the interior optimum is
+\begin{equation}
+\label{eq:app-thetastar}
+\theta_i^\ast=\left[\frac{\Q_i r_i\,(2\tau_i-\rho_i r_i)}{4C}\right]^{1/3}.
+\end{equation}
+For diesel $\Q r=2100$, $2\tau-\rho r=1.06$, and $4C=15.8$, so
+$\theta^\ast=(141)^{1/3}=5.2$, well above $\theta_0=2.37$, the reading of
+Proposition~\ref{prop:mve}.
+
+\subsection{Existence and uniqueness of the dynamic value function}
+\label{app:dp}
+This proves Proposition~\ref{prop:dp}. Fix the tax and a segment. Restrict
+enforcement to a compact interval $\Theta=[\underline\theta,\overline\theta]$
+with $\underline\theta>0$, and set
+$\bar\ev:=\max_{\theta\in\Theta,\,\omega\in\Omega}\ev^\circ(\theta,\omega)$,
+which is finite because $\ev^\circ(\theta,\omega)=\omega\bar\Q\,r/(2\theta)$ is
+continuous in $\theta$ on $\Theta$ and $\Omega$ is finite. The state space
+$S:=[0,\bar\ev]\times\Omega$ is then compact.
+
+\emph{Forward invariance.} For $\ev_{-1}\in[0,\bar\ev]$ and any
+$\theta\in\Theta$, $\ev(\theta)=(1-\lambda)\ev_{-1}+\lambda\ev^\circ(\theta,\omega)$
+is a convex combination of two points in $[0,\bar\ev]$, so
+$\ev(\theta)\in[0,\bar\ev]$: the dynamics never leave $S$.
+
+Let $C(S)$ be the continuous functions $S\to\reals$ with the sup norm
+$\lVert W\rVert=\sup_{S}|W|$; since $S$ is compact, $(C(S),\lVert\cdot\rVert)$ is
+a Banach space. Define the Bellman operator $T$ on $C(S)$ by
+\begin{equation}
+\label{eq:app-bellman-op}
+(TW)(\ev_{-1},\omega)=\max_{\theta\in\Theta}\Big\{\pi(\ev(\theta),\theta,\omega)
++\beta\sum_{\omega'\in\Omega}\Pi(\omega'\mid\omega)\,W(\ev(\theta),\omega')\Big\}.
+\end{equation}
+
+\emph{Step 1 ($T$ maps $C(S)$ into itself).} The payoff
+$\pi(\ev,\theta,\omega)=\tau(\omega\bar\Q-\ev)+(\theta\ev/\omega\bar\Q)\rho\ev
+-\tfrac12 C\theta^2$ is continuous on the compact set
+$[0,\bar\ev]\times\Theta\times\Omega$, hence bounded. For $W\in C(S)$ the
+objective in \eqref{eq:app-bellman-op} is jointly continuous in
+$(\theta,\ev_{-1},\omega)$, because $\ev(\theta)$ is continuous in
+$(\theta,\ev_{-1})$ on $\Theta\times[0,\bar\ev]$ (using $\underline\theta>0$) and
+$\pi$ and $W$ are continuous; the sum over the finite set $\Omega$ preserves
+continuity. For each $(\ev_{-1},\omega)$ the objective is continuous in $\theta$
+on the compact set $\Theta$, so the maximum is attained and finite. The feasible
+set $\Theta$ is compact and independent of the state, so by the theorem of the
+maximum $TW$ is continuous on $S$; thus $TW\in C(S)$.
+
+\emph{Step 2 (monotonicity).} If $W\le V$ pointwise, then for every $\theta$ and
+every state $\beta\sum_{\omega'}\Pi(\omega'\mid\omega)W(\ev(\theta),\omega')\le
+\beta\sum_{\omega'}\Pi(\omega'\mid\omega)V(\ev(\theta),\omega')$, since
+$\beta\ge0$ and $\Pi\ge0$; taking the maximum over $\theta$ gives $TW\le TV$.
+
+\emph{Step 3 (discounting).} For any constant $a\ge0$, because
+$\sum_{\omega'}\Pi(\omega'\mid\omega)=1$, adding $a$ to $W$ adds exactly $\beta a$
+inside the braces for every $\theta$, so $T(W+a)=TW+\beta a$.
+
+\emph{Step 4 (contraction).} Steps 2 and 3 are Blackwell's sufficient
+conditions, so with $\beta\in(0,1)$ the operator satisfies
+$\lVert TW-TV\rVert\le\beta\lVert W-V\rVert$ for all $W,V\in C(S)$: $T$ is a
+contraction of modulus $\beta$.
+
+\emph{Step 5 (existence, uniqueness, convergence).} $(C(S),\lVert\cdot\rVert)$ is
+complete, so by the Banach fixed-point theorem $T$ has a unique fixed point
+$W^\ast\in C(S)$, which is the value function, and for any $W_0\in C(S)$,
+$\lVert T^nW_0-W^\ast\rVert\le\beta^n\lVert W_0-W^\ast\rVert\to0$: value
+iteration converges geometrically at rate $\beta$.
+
+\emph{Step 6 (optimal stationary policy).} The maximand in
+\eqref{eq:app-bellman-op} is attained for every state (Step 1), so the maximizer
+set $G(\ev_{-1},\omega)\subseteq\Theta$ evaluated at $W^\ast$ is nonempty and, by
+the theorem of the maximum, compact-valued and upper hemicontinuous; any
+measurable selection $\theta^\ast(\cdot)$ from $G$ is an optimal stationary
+policy, and $W^\ast$ is the optimal value.
+
+\emph{Step 7 (the static model at $\lambda=1$).} At $\lambda=1$,
+$\ev(\theta)=\ev^\circ(\theta,\omega)$ does not depend on $\ev_{-1}$, so the
+right-hand side of \eqref{eq:app-bellman-op} is independent of $\ev_{-1}$ for
+every $W$; hence the fixed point satisfies $W^\ast(\ev_{-1},\omega)=v(\omega)$,
+and the continuation $\beta\sum_{\omega'}\Pi(\omega'\mid\omega)v(\omega')$ is
+constant in $\theta$. The per-period problem is therefore
+$\max_{\theta\in\Theta}\pi(\ev^\circ(\theta,\omega),\theta,\omega)$, the static
+problem of Section~\ref{sec:opt}, and the optimal stationary policy applies the
+static optimum in each period. $\qed$
+
+% =========================================================================== %
+
 
 \end{document}

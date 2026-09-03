@@ -24,10 +24,19 @@ the professional-diesel refund that lowers ISP revenue without lowering IC, plus
 timing. Netting subtracts that term. This file lives under paper/ and is
 excluded from the package quality gate.
 
-Run with a venv that has numpy and matplotlib:
+Run it with uv, which reads the inline script dependencies below; lint, format
+and type-check with Astral's tools:
 
-    python paper/estimation.py
+    uv run paper/estimation.py
+    uvx ruff check paper/estimation.py
+    uvx ruff format paper/estimation.py
+    uvx --with numpy --with matplotlib ty check paper/estimation.py
 """
+
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy>=2", "matplotlib>=3.8"]
+# ///
 
 from __future__ import annotations
 
@@ -82,9 +91,33 @@ def figure_bounds() -> None:
     """Save the gap-estimator bounds over 2023-2025."""
     x = np.array(YEARS)
     fig, ax = plt.subplots(figsize=(6.2, 4.0))
-    ax.plot(x, UPPER, color=VERMILLION, linestyle="--", linewidth=2.0, marker="o", label="Upper bound (IC - ISP-implied)")
-    ax.plot(x, AVERAGE, color=BLUE, linestyle="-", linewidth=2.0, marker="o", label="Average (calibration input)")
-    ax.plot(x, LOWER, color=GRAY, linestyle=":", linewidth=2.0, marker="o", label="Lower bound (4% of sales)")
+    ax.plot(
+        x,
+        UPPER,
+        color=VERMILLION,
+        linestyle="--",
+        linewidth=2.0,
+        marker="o",
+        label="Upper bound (IC - ISP-implied)",
+    )
+    ax.plot(
+        x,
+        AVERAGE,
+        color=BLUE,
+        linestyle="-",
+        linewidth=2.0,
+        marker="o",
+        label="Average (calibration input)",
+    )
+    ax.plot(
+        x,
+        LOWER,
+        color=GRAY,
+        linestyle=":",
+        linewidth=2.0,
+        marker="o",
+        label="Lower bound (4% of sales)",
+    )
     ax.fill_between(x, LOWER, UPPER, color=BLUE, alpha=0.08)
     ax.set_xticks(list(YEARS))
     ax.set_xlabel("Year")
@@ -114,7 +147,9 @@ def main() -> None:
         )
 
     total_loss = sum(ISP_LOSS) + sum(VAT_LOSS)
-    print(f"\nTotal ISP+VAT at risk 2023-2025 (average estimate): {total_loss:.0f} M euro")
+    print(
+        f"\nTotal ISP+VAT at risk 2023-2025 (average estimate): {total_loss:.0f} M euro"
+    )
 
     # Netting sensitivity for 2025: how the evasion estimate falls as more of the
     # upper bound is attributed to the professional-diesel refund and timing.
