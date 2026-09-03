@@ -309,6 +309,9 @@ repays the evaded tax $g_i$ and pays the sanction $\varphi_i$. With $m_i=g_i+\va
 \max_{\ev_i\in[0,\Q_i]}\; G_i(\ev_i;\tau_i,\theta_i)
 = g_i\,\ev_i - p_i(\ev_i,\theta_i)\,m_i\,\ev_i .
 \end{equation}
+The objective is expected saving, so the distributor is risk neutral. This suits a
+firm choosing a diverted quantity, and departs from the risk-averse taxpayer of
+\citet{AllinghamSandmo1972} that the paper cites for the expected-utility tradeoff.
 
 \begin{proposition}[Well-posed best response]
 \label{prop:br}
@@ -602,18 +605,22 @@ Year & Lower & Average & Upper & ISP + VAT at risk (M euro) \\
 \subsection{Netting the reduced-rate volume}
 \label{sec:netting}
 
-The upper bound is not evasion. It equals evasion plus the volume whose excise
-revenue falls short of the standard rate, chiefly the professional-diesel refund
-that returns part of the ISP to licensed hauliers after the fuel has entered IC
-at the full rate, plus timing between IC and collection. Netting subtracts that
-volume. For 2025, netting 100 to 300 ML of reduced-rate volume lowers the
-corrected upper bound from 795 to between 695 and 495 ML; netting the full excess
-against the perception floor of 311 ML scales the 2025 revenue at risk from about
-460 to about 260 million euro. Identifying the reduced-rate volume needs the
-professional-diesel refund series from the tax authority. We therefore read the
-netted figure, about $260$ million euro gross for 2025, as the central estimate,
-and the gross EPCOL average, about $460$ million euro, as an upper bound; the
-results below report both, consistent with the remark after \eqref{eq:gap}.
+EPCOL's statistical upper bound, 795 ML for 2025, is not evasion. It equals
+evasion plus the volume whose excise revenue falls short of the standard rate,
+chiefly the professional-diesel refund that returns part of the ISP to licensed
+hauliers after the fuel has entered IC at the full rate, plus timing between IC and
+collection. Netting subtracts that volume. For 2025, netting 100 to 300 ML of
+reduced-rate volume lowers that 795 ML bound to between 695 and 495 ML. The
+calibration uses the average estimate, not this bound: the 2025 average of 553 ML
+carries about 460 million euro of revenue at risk, and netting it to the perception
+floor of 311 ML scales that figure to about 260 million euro. Identifying the
+reduced-rate volume needs the professional-diesel refund series from the tax
+authority. We therefore read the netted figure, about $260$ million euro gross for
+2025, as the central estimate. The un-netted average, about $460$ million euro, is
+an upper bound on evasion, since it still carries the reduced-rate volume; it is
+distinct from, and below, EPCOL's $795$ ML statistical upper bound. The results
+below report the central estimate and this upper bound, consistent with the remark
+after \eqref{eq:gap}.
 
 \subsection{Calibration}
 \label{sec:calibration}
@@ -1012,7 +1019,11 @@ diesel and $3.09$ for petrol. Detection at the calibrated point is then
 \label{eq:app-pstar}
 p_i^\ast=\theta_{0,i}\sigma_i=\frac{r_i}{2},
 \end{equation}
-half the reward ratio: $0.168$ for diesel and $0.179$ for petrol. These lie above
+half the reward ratio: $0.168$ for diesel and $0.179$ for petrol. Because
+$\ev_i^\ast\propto1/\theta_i$, this equilibrium catch rate does not move with
+enforcement: a higher $\theta_i$ shrinks the diverted volume and leaves
+$p_i^\ast=r_i/2$ fixed, so enforcement lifts revenue by contracting the base, not
+by catching a larger share of it. These lie above
 the four to five per cent hit rates of random roadside fuel checks, as a targeted
 rather than random catch probability, and remain a modeling assumption
 consistent with the fuel-enforcement evidence \citep{MarionMuehlegger2008}.
@@ -1067,9 +1078,13 @@ Proposition~\ref{prop:mve}.
 
 \subsection{Existence and uniqueness of the dynamic value function}
 \label{app:dp}
-This proves Proposition~\ref{prop:dp}. Fix the tax and a segment. Restrict
-enforcement to a compact interval $\Theta=[\underline\theta,\overline\theta]$
-with $\underline\theta>0$, and set
+This proves Proposition~\ref{prop:dp}. Fix the tax and a segment. The maximization
+in \eqref{eq:dyn-bellman} is over $\theta\ge0$, but
+$\pi(\ev(\theta),\theta,\omega)\to-\infty$ as $\theta\to0$, where the diverted
+volume diverges and net collection falls without bound, and as $\theta\to\infty$,
+where the quadratic cost dominates, so the optimum lies in a compact interval
+$\Theta=[\underline\theta,\overline\theta]$ with $\underline\theta>0$; we work on
+$\Theta$ without loss. Set
 $\bar\ev:=\max_{\theta\in\Theta,\,\omega\in\Omega}\ev^\circ(\theta,\omega)$,
 which is finite because $\ev^\circ(\theta,\omega)=\omega\bar\Q\,r/(2\theta)$ is
 continuous in $\theta$ on $\Theta$ and $\Omega$ is finite. The state space
