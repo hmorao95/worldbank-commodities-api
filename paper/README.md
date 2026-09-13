@@ -6,8 +6,10 @@ Target journal: European Journal of Operational Research (EJOR).
 
 - `manuscript.tex`: the unified elsarticle manuscript. Abstract, introduction,
   related literature, model, data and calibration, numerical study, and
-  conclusions, with one consolidated bibliography. Requires `elsarticle.cls`
-  (ships with TeX Live) and the figures in `figures/`.
+  conclusions. It carries two reference lists: one for the core paper after the
+  conclusion, and a separate list for the online appendix at the end. Data
+  sources (ENSE, DGEG, Banco de Portugal, EPCOL) are cited in the core list.
+  Requires `elsarticle.cls` (ships with TeX Live) and the figures in `figures/`.
 
 ## Section drafts (superseded by the manuscript, kept for iteration)
 
