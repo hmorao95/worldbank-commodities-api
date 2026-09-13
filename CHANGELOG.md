@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Documentation site built with MkDocs Material + mkdocstrings and hosted on
+  [Read the Docs](https://worldbank-commodities.readthedocs.io/): a home page,
+  a usage guide, and an API reference generated from the docstrings. CI builds
+  the docs with `--strict` on every run.
+
 ## [0.8.1] - 2026-08-01
 
 ### Changed
