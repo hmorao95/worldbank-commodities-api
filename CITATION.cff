@@ -11,7 +11,7 @@ authors:
     given-names: "Hugo"
     email: "hfmorao@gmail.com"
 version: "0.8.2"
-date-released: "2026-08-01"
+date-released: "2026-09-13"
 license: MIT
 repository-code: "https://github.com/hmorao95/worldbank-commodities"
 url: "https://github.com/hmorao95/worldbank-commodities"
