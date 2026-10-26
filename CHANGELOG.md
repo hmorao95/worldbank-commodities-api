@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed the GitHub repository from `worldbank-commodities` to
+  `worldbank-commodities-api`; the project URLs, citation metadata, CI badge,
+  clone instructions and changelog links now point to the new name. The
+  distribution name is unchanged (`pip install worldbank-commodities` still
+  works), as are the import name (`worldbank_commodities`) and the CLI command
+  (`worldbank-commodities`). GitHub redirects the old URLs.
+
 ## [0.8.2] - 2026-09-13
 
 ### Added
@@ -32,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - CLI write commands (`to-csv`, `to-excel`, `to-parquet`, `to-json`,
   `update-csv`, and `get-prices`/`get-indices --out`) now default a bare output
   filename into the `outputs/` folder; paths that include a directory are left
-  unchanged ([#19](https://github.com/hmorao95/worldbank-commodities/issues/19)).
+  unchanged ([#19](https://github.com/hmorao95/worldbank-commodities-api/issues/19)).
 
 ## [0.7.1] - 2026-08-01
 
@@ -50,10 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   expose the workbook's aggregate price indices (Total Index, Energy,
   Non-energy, Agriculture, Metals, Fertilizers, Precious Metals, ...; base
   2010=100), parsed from the hierarchical index-sheet header
-  ([#14](https://github.com/hmorao95/worldbank-commodities/issues/14)).
+  ([#14](https://github.com/hmorao95/worldbank-commodities-api/issues/14)).
 - `describe()` (CLI `describe`) returns the workbook's Description sheet as a
   tidy `[group, commodity, description]` table
-  ([#14](https://github.com/hmorao95/worldbank-commodities/issues/14)).
+  ([#14](https://github.com/hmorao95/worldbank-commodities-api/issues/14)).
 
 ## [0.6.0] - 2026-08-01
 
@@ -62,10 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Parquet and JSON export: `to_parquet()` / `to_json()` methods and the CLI
   `to-parquet` / `to-json` commands. `get-prices --out` now also routes
   `.parquet` and `.json` by extension
-  ([#13](https://github.com/hmorao95/worldbank-commodities/issues/13)).
+  ([#13](https://github.com/hmorao95/worldbank-commodities-api/issues/13)).
 - `get_prices(change=...)` (`--change`) returns percentage changes: `"mom"`
   (period-over-period) or `"yoy"` (year-over-year)
-  ([#13](https://github.com/hmorao95/worldbank-commodities/issues/13)).
+  ([#13](https://github.com/hmorao95/worldbank-commodities-api/issues/13)).
 
 ## [0.5.0] - 2026-08-01
 
@@ -73,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - Wide output now includes a leading `mdates` column (monthly frequency only),
   so wide CSV/Excel extracts also carry the Stata monthly id
-  ([#11](https://github.com/hmorao95/worldbank-commodities/issues/11)).
+  ([#11](https://github.com/hmorao95/worldbank-commodities-api/issues/11)).
 
 ## [0.4.1] - 2026-08-01
 
@@ -81,10 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - `mdates` is now added only for the monthly frequency. On annual data it was a
   misleading `<year>m1` for every row; annual output omits the column
-  ([#9](https://github.com/hmorao95/worldbank-commodities/issues/9)).
+  ([#9](https://github.com/hmorao95/worldbank-commodities-api/issues/9)).
 - CLI `get-prices --out` routes by file extension, so `--out data.xlsx` writes a
   real Excel workbook instead of CSV content under an `.xlsx` name
-  ([#9](https://github.com/hmorao95/worldbank-commodities/issues/9)).
+  ([#9](https://github.com/hmorao95/worldbank-commodities-api/issues/9)).
 
 ## [0.4.0] - 2026-08-01
 
@@ -92,13 +101,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - Long output now includes an `mdates` column, a Stata-style monthly id such as
   `1960m1` (lowercase `m`, no zero-padding), for merging with Stata series
-  ([#7](https://github.com/hmorao95/worldbank-commodities/issues/7)).
+  ([#7](https://github.com/hmorao95/worldbank-commodities-api/issues/7)).
 
 ### Fixed
 
 - `to_excel` writes dates without a time component, so Excel shows `1960-01-01`
   rather than `1960-01-01 00:00:00`
-  ([#7](https://github.com/hmorao95/worldbank-commodities/issues/7)).
+  ([#7](https://github.com/hmorao95/worldbank-commodities-api/issues/7)).
 
 ## [0.3.0] - 2026-08-01
 
@@ -106,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - `to_excel()` and the CLI `to-excel` subcommand write prices to an Excel
   (`.xlsx`) workbook, mirroring `to_csv`
-  ([#3](https://github.com/hmorao95/worldbank-commodities/issues/3)).
+  ([#3](https://github.com/hmorao95/worldbank-commodities-api/issues/3)).
 
 ## [0.2.1] - 2026-08-01
 
@@ -115,7 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `get_prices` now accepts a single commodity name as a plain string. Previously
   a string filter was iterated character-by-character and matched essentially
   every commodity; a non-matching string now raises `ValueError` as expected
-  ([#1](https://github.com/hmorao95/worldbank-commodities/issues/1)).
+  ([#1](https://github.com/hmorao95/worldbank-commodities-api/issues/1)).
 - The CLI prints a concise `Error: ...` line and exits 1 for expected errors
   (unknown commodity or frequency, changed page layout, malformed CSV) instead
   of dumping a full Python traceback.
@@ -183,17 +192,17 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities/compare/v0.8.2...HEAD
-[0.8.2]: https://github.com/hmorao95/worldbank-commodities/compare/v0.8.1...v0.8.2
-[0.8.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.7.1...v0.8.0
-[0.7.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/hmorao95/worldbank-commodities/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/hmorao95/worldbank-commodities/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hmorao95/worldbank-commodities/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/hmorao95/worldbank-commodities-api/releases/tag/v0.1.0
