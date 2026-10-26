@@ -16,8 +16,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/worldbank-commodities"
-Repository = "https://github.com/hmorao95/worldbank-commodities"
+Homepage = "https://github.com/hmorao95/worldbank-commodities-api"
+Repository = "https://github.com/hmorao95/worldbank-commodities-api"
 "Data source" = "https://www.worldbank.org/en/research/commodity-markets"
 
 [project.scripts]
