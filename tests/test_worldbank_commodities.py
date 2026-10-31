@@ -141,13 +141,8 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodit
 
 
 @pytest.fixture
-def cli(
-    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> wbc._Cli:
-    """The Fire CLI facade, bound to the mocked client."""
-    # The facade builds a default client first, whose cache dir lives under
-    # the home directory; point that at tmp_path so tests never touch it.
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+def cli(client: WorldBankCommodities) -> wbc._Cli:
+    """The Fire CLI facade, bound to the mocked client (home is faked in conftest)."""
     facade = wbc._Cli()
     facade._wb = client  # swap the real client for the offline mock
     return facade

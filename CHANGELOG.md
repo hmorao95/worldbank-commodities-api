@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **Behaviour change:** `cache_dir=None` now disables the on-disk cache (it
+  used to mean the default `~/.cache/worldbank_commodities` directory); omit the argument or
+  pass the new `DEFAULT_CACHE_DIR` (exported from `worldbank_commodities`) for the default.
+  `""` still disables the cache, and calling `WorldBankCommodities()` with no argument, as
+  the CLI does, still caches in `~/.cache/worldbank_commodities`, now resolved when the client
+  is built rather than at import.
 - Renamed the GitHub repository from `worldbank-commodities` to
   `worldbank-commodities-api`; the project URLs, citation metadata, CI badge,
   clone instructions and changelog links now point to the new name. The

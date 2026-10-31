@@ -187,6 +187,23 @@ What the options mean:
   for a side-by-side spreadsheet. Run `wb.list_commodities()` to see the exact
   names.
 
+### Cache
+
+Downloaded workbooks are cached on disk and reused for `cache_ttl_hours` (24 by default).
+`cache_dir` chooses where:
+
+```python
+from worldbank_commodities import DEFAULT_CACHE_DIR, WorldBankCommodities
+
+WorldBankCommodities()  # default: ~/.cache/worldbank_commodities
+WorldBankCommodities(cache_dir=DEFAULT_CACHE_DIR)  # the same, spelled out
+WorldBankCommodities(cache_dir="my_cache")  # a directory of your choice
+WorldBankCommodities(cache_dir=None)  # no on-disk cache
+```
+
+The default directory is resolved when the client is built. The CLI always
+caches in the default directory.
+
 ### Tidy output
 
 The default long frame never changes. Pass `tidy=True` to `get_prices`,
@@ -359,7 +376,13 @@ folder; pass a path with a directory to write elsewhere.
 ### Python API
 
 ```python
-WorldBankCommodities(cache_dir=None, cache_ttl_hours=24.0, timeout=60.0, session=None)
+WorldBankCommodities(
+    cache_dir=DEFAULT_CACHE_DIR,
+    cache_ttl_hours=24.0,
+    timeout=60.0,
+    session=None,
+    max_retries=4,
+)
 ```
 
 | Method | Returns |
