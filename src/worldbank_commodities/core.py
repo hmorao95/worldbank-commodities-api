@@ -56,7 +56,7 @@ import sys  # Writes clean CLI error messages to stderr.
 import time  # Compares the cache file's mtime against the freshness TTL.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
-from typing import TYPE_CHECKING, Any, ClassVar  # Typing-only helpers.
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
 
 import pandas as pd  # The core tabular data type used throughout the module.
 import requests  # HTTP client for scraping the page and downloading workbooks.
@@ -65,6 +65,9 @@ if TYPE_CHECKING:
     # Imported only for type checking to keep the runtime import graph small;
     # ``Iterable`` is used purely in annotations.
     from collections.abc import Iterable
+
+    # polars is an optional extra, imported lazily at runtime (``_as_polars``).
+    import polars as pl
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
 __all__ = ["Commodity", "WorldBankCommodities"]
@@ -745,6 +748,48 @@ class WorldBankCommodities:
             rows.append({"group": group, "commodity": commodity, "description": text})
         return pd.DataFrame(rows, columns=["group", "commodity", "description"])
 
+    @overload
+    def get_prices(
+        self,
+        freq: str = ...,
+        commodities: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def get_prices(
+        self,
+        freq: str = ...,
+        commodities: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    @overload
+    def get_prices(
+        self,
+        freq: str = ...,
+        commodities: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: bool,
+    ) -> pd.DataFrame | pl.DataFrame: ...
+
     def get_prices(
         self,
         freq: str = "monthly",
@@ -753,7 +798,10 @@ class WorldBankCommodities:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
-    ) -> pd.DataFrame:
+        *,
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
         """
         Fetch commodity prices, optionally filtered by name and date range.
 
@@ -783,16 +831,74 @@ class WorldBankCommodities:
                 ``"mom"`` is the period-over-period change; ``"yoy"`` is the
                 year-over-year change (12 periods for monthly, 1 for annual).
                 ``None`` (default) returns price levels.
+            tidy (bool): Return a standard long shape instead: exactly
+                ``date``, ``commodity`` (the workbook's series name, which is
+                its only identifier), ``value`` (float64) and ``unit`` (from the
+                workbook's units row, ``"%"`` with ``change``; ``<NA>`` when
+                blank), sorted by commodity then date. ``mdates`` is dropped.
+                Cannot be combined with ``wide``.
+            as_polars (bool): Return a ``polars.DataFrame`` (works with
+                ``tidy``; a wide frame's date index becomes a ``date`` column).
+                Needs the optional ``polars`` extra.
 
         Returns:
-            pd.DataFrame: The requested prices (or percentage changes) in long
-            or wide shape.
+            pd.DataFrame | pl.DataFrame: The requested prices (or percentage
+            changes) in long, wide or tidy shape; polars with ``as_polars``.
 
         Raises:
-            ValueError: If ``commodities`` matches no series, or ``change`` is
-                not one of ``None``, ``"mom"`` or ``"yoy"``.
+            ValueError: If ``commodities`` matches no series, ``change`` is
+                not one of ``None``, ``"mom"`` or ``"yoy"``, or both ``wide``
+                and ``tidy`` are set.
         """
-        return self._query("prices", freq, commodities, start, end, wide, change)
+        if wide and tidy:
+            msg = "wide=True and tidy=True are mutually exclusive; pick one shape."
+            raise ValueError(msg)
+        out = self._query("prices", freq, commodities, start, end, wide, change)
+        if tidy:
+            out = _to_tidy(out, dim="commodity")
+        return _as_polars(out) if as_polars else out
+
+    @overload
+    def get_indices(
+        self,
+        freq: str = ...,
+        indices: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def get_indices(
+        self,
+        freq: str = ...,
+        indices: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    @overload
+    def get_indices(
+        self,
+        freq: str = ...,
+        indices: str | Iterable[str] | None = ...,
+        start: str | None = ...,
+        end: str | None = ...,
+        wide: bool = ...,
+        change: str | None = ...,
+        *,
+        tidy: bool = ...,
+        as_polars: bool,
+    ) -> pd.DataFrame | pl.DataFrame: ...
 
     def get_indices(
         self,
@@ -802,7 +908,10 @@ class WorldBankCommodities:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
-    ) -> pd.DataFrame:
+        *,
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
         """
         Fetch the World Bank aggregate price indices (base 2010 = 100).
 
@@ -820,20 +929,32 @@ class WorldBankCommodities:
             end (str | None): Inclusive upper date bound.
             wide (bool): One column per index when set, otherwise long.
             change (str | None): ``"mom"`` or ``"yoy"`` for percentage changes.
+            tidy (bool): Return the standard long shape: exactly ``date``,
+                ``index`` (the index name), ``value`` (float64) and ``unit``
+                (``"2010=100"``, or ``"%"`` with ``change``), sorted by index
+                then date. Cannot be combined with ``wide``.
+            as_polars (bool): Return a ``polars.DataFrame`` (works with
+                ``tidy``).
 
         Returns:
-            pd.DataFrame: The indices in long form with columns ``[date, index,
-            value, unit]`` (plus ``mdates`` for monthly), or wide (one column per
-            index).
+            pd.DataFrame | pl.DataFrame: The indices in long form with columns
+            ``[date, index, value, unit]`` (plus ``mdates`` for monthly), wide
+            (one column per index) or tidy; polars with ``as_polars``.
 
         Raises:
-            ValueError: If ``indices`` matches nothing, or ``change`` is invalid.
+            ValueError: If ``indices`` matches nothing, ``change`` is invalid,
+                or both ``wide`` and ``tidy`` are set.
         """
+        if wide and tidy:
+            msg = "wide=True and tidy=True are mutually exclusive; pick one shape."
+            raise ValueError(msg)
         out = self._query("indices", freq, indices, start, end, wide, change)
-        if wide:
-            return out
-        # Long output: rename the generic price columns to index terminology.
-        return out.rename(columns={"commodity": "index", "price": "value"})
+        if not wide:
+            # Long output: rename the generic price columns to index terminology.
+            out = out.rename(columns={"commodity": "index", "price": "value"})
+            if tidy:
+                out = _to_tidy(out, dim="index")
+        return _as_polars(out) if as_polars else out
 
     def _query(
         self,
@@ -943,7 +1064,9 @@ class WorldBankCommodities:
         return pivoted
 
     @staticmethod
-    def _coerce_long(existing: pd.DataFrame | str | Path) -> pd.DataFrame:
+    def _coerce_long(
+        existing: pd.DataFrame | str | Path, value_col: str = "price"
+    ) -> pd.DataFrame:
         """
         Normalise an "already extracted" source into a validated long DataFrame.
 
@@ -952,22 +1075,29 @@ class WorldBankCommodities:
         validation and date parsing so both entry points behave identically and
         reject wrong-shaped (e.g. wide) inputs early.
 
+        A CSV is read as text, so names keep their exact spelling, and its
+        value column is then parsed back into numbers.
+
         Args:
             existing (pd.DataFrame | str | Path): An in-memory long DataFrame, or
                 a path to a long-format CSV previously produced by this wrapper.
+            value_col (str): The value column: ``"price"`` in the default long
+                shape, ``"value"`` in the tidy shape.
 
         Returns:
             pd.DataFrame: A copy with a datetime ``date`` column and the required
-            key/price columns present.
+            key/value columns present.
 
         Raises:
             ValueError: If the source lacks the expected long-format columns.
         """
-        required = {*WorldBankCommodities._KEY_COLUMNS, "price"}
+        required = {*WorldBankCommodities._KEY_COLUMNS, value_col}
         # Accept a path (read it) or a DataFrame (copy it so callers are not
         # mutated), tracking a human-readable source label for error messages.
         if isinstance(existing, (str, Path)):
-            frame = pd.read_csv(existing)
+            frame = pd.read_csv(existing, dtype=str)
+            if value_col in frame.columns:
+                frame[value_col] = pd.to_numeric(frame[value_col], errors="coerce")
             source = str(existing)
         else:
             frame = existing.copy()
@@ -992,6 +1122,7 @@ class WorldBankCommodities:
         existing: pd.DataFrame,
         *,
         include_revisions: bool = True,
+        value_col: str = "price",
     ) -> pd.DataFrame:
         """
         Return the rows of ``fresh`` that are new (or revised) versus ``existing``.
@@ -999,15 +1130,19 @@ class WorldBankCommodities:
         A fresh row is selected when its ``(commodity, date)`` key is absent from
         ``existing`` — a brand-new observation, or a commodity never extracted
         before. When ``include_revisions`` is true, rows whose key already exists
-        but whose ``price`` differs (a World Bank back-revision of a previously
-        published value) are also selected.
+        but whose value differs (a World Bank back-revision of a previously
+        published value) are also selected; two missing values count as equal.
+        Keys are compared as text, so dtype changes from a CSV round-trip do not
+        defeat the match.
 
         Args:
             fresh (pd.DataFrame): A freshly fetched long DataFrame
                 (``[date, commodity, ...]``).
             existing (pd.DataFrame): The previously saved long DataFrame.
-            include_revisions (bool): Also select rows whose stored price has
+            include_revisions (bool): Also select rows whose stored value has
                 changed, not just entirely new keys.
+            value_col (str): The value column (``"price"``, or ``"value"`` in
+                the tidy shape).
 
         Returns:
             pd.DataFrame: The subset of ``fresh`` to add or upsert, preserving
@@ -1017,19 +1152,21 @@ class WorldBankCommodities:
         if existing.empty:
             return fresh
 
-        # Left-join each fresh row to its previously stored price (if any) on the
-        # identifying key, so unmatched rows get a NaN "_prev_price".
-        prior = existing[[*cls._KEY_COLUMNS, "price"]].rename(
-            columns={"price": "_prev_price"}
-        )
-        merged = fresh.merge(prior, on=cls._KEY_COLUMNS, how="left")
-        # A row is new when the key was never stored (no prior price).
-        selected = merged["_prev_price"].isna()
+        # Left-join each fresh row (by its text key) to its stored value; the
+        # merge indicator flags keys that were never stored.
+        left = _key_strings(fresh, cls._KEY_COLUMNS)
+        left["_now"] = fresh[value_col]
+        prior = _key_strings(existing, cls._KEY_COLUMNS)
+        prior["_prev"] = existing[value_col]
+        prior = prior.drop_duplicates(subset=cls._KEY_COLUMNS, keep="last")
+        merged = left.merge(prior, on=cls._KEY_COLUMNS, how="left", indicator=True)
+        selected = merged["_merge"] == "left_only"
         if include_revisions:
-            # A row is revised when a prior price exists but differs.
-            selected |= merged["_prev_price"].notna() & (
-                merged["price"] != merged["_prev_price"]
+            # A row is revised when a stored value exists but differs.
+            same = (merged["_now"] == merged["_prev"]) | (
+                merged["_now"].isna() & merged["_prev"].isna()
             )
+            selected |= (merged["_merge"] == "both") & ~same
         # Index back into ``fresh`` (via a positional mask) to keep its columns.
         return fresh[selected.to_numpy()].reset_index(drop=True)
 
@@ -1042,6 +1179,7 @@ class WorldBankCommodities:
         end: str | None = None,
         *,
         include_revisions: bool = True,
+        tidy: bool = False,
     ) -> pd.DataFrame:
         """
         Fetch only the observations missing from an already-extracted set.
@@ -1066,18 +1204,29 @@ class WorldBankCommodities:
             end (str | None): Optional inclusive upper date bound.
             include_revisions (bool): Also include values the World Bank has
                 revised, not just entirely new observations.
+            tidy (bool): Fetch, and compare against, the tidy shape (see
+                :meth:`get_prices`); ``existing`` must be tidy too.
 
         Returns:
             pd.DataFrame: A long DataFrame of just the missing (and optionally
             revised) rows; empty when ``existing`` is already up to date.
         """
         # Normalise and validate the prior data, fetch the latest, then diff.
-        existing_long = self._coerce_long(existing)
+        value_col = "value" if tidy else "price"
+        existing_long = self._coerce_long(existing, value_col)
         fresh = self.get_prices(
-            freq=freq, commodities=commodities, start=start, end=end, wide=False
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=False,
+            tidy=tidy,
         )
         new = self._select_new(
-            fresh, existing_long, include_revisions=include_revisions
+            fresh,
+            existing_long,
+            include_revisions=include_revisions,
+            value_col=value_col,
         )
         _log.info("%d new/revised rows versus the existing extract", len(new))
         return new
@@ -1089,6 +1238,8 @@ class WorldBankCommodities:
         commodities: Iterable[str] | None = None,
         start: str | None = None,
         end: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> pd.DataFrame:
         """
         Incrementally update a long-format CSV with new and revised rows.
@@ -1112,6 +1263,9 @@ class WorldBankCommodities:
                 :meth:`get_prices`).
             start (str | None): Optional inclusive lower date bound.
             end (str | None): Optional inclusive upper date bound.
+            tidy (bool): Keep the file in the tidy shape (see
+                :meth:`get_prices`); the key is still ``(commodity, date)``. Use
+                the same setting on every run.
 
         Returns:
             pd.DataFrame: The rows that were newly added or revised; empty when
@@ -1121,8 +1275,14 @@ class WorldBankCommodities:
             ValueError: If the existing file is not in the expected long format.
         """
         path = Path(path)
+        value_col = "value" if tidy else "price"
         fresh = self.get_prices(
-            freq=freq, commodities=commodities, start=start, end=end, wide=False
+            freq=freq,
+            commodities=commodities,
+            start=start,
+            end=end,
+            wide=False,
+            tidy=tidy,
         )
 
         # First run: nothing on disk yet, so write the whole extract and return
@@ -1134,20 +1294,21 @@ class WorldBankCommodities:
 
         # Load the prior history (this also guards against a wrong-shaped file)
         # and work out which fresh rows are new or revised.
-        existing = self._coerce_long(path)
-        changed = self._select_new(fresh, existing)
+        existing = self._coerce_long(path, value_col)
+        changed = self._select_new(fresh, existing, value_col=value_col)
         if changed.empty:
             # Already up to date; leave the file untouched.
             _log.info("%s is already up to date", path)
             return changed
 
         # Upsert: concatenate old and fresh, then keep the fresh row wherever a
-        # key collides (``keep="last"``) so revised values overwrite stale ones
-        # while history absent from ``fresh`` is retained.
+        # (text) key collides, so revised values overwrite stale ones while
+        # history absent from ``fresh`` is retained.
+        combined = pd.concat([existing, fresh], ignore_index=True)
+        keys = _key_strings(combined, self._KEY_COLUMNS)
         combined = (
-            pd.concat([existing, fresh], ignore_index=True)
-            .drop_duplicates(subset=self._KEY_COLUMNS, keep="last")
-            .sort_values(self._KEY_COLUMNS)
+            combined[~keys.duplicated(keep="last").to_numpy()]
+            .sort_values(self._KEY_COLUMNS, kind="stable")
             .reset_index(drop=True)
         )
         combined.to_csv(path, index=False)
@@ -1169,7 +1330,8 @@ class WorldBankCommodities:
         Args:
             path (str | Path): Destination CSV path.
             **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
-                (``freq``, ``commodities``, ``start``, ``end``, ``wide``).
+                (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
+                ``tidy``).
 
         Returns:
             Path: The path that was written.
@@ -1193,7 +1355,8 @@ class WorldBankCommodities:
         Args:
             path (str | Path): Destination ``.xlsx`` path.
             **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
-                (``freq``, ``commodities``, ``start``, ``end``, ``wide``).
+                (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
+                ``tidy``).
 
         Returns:
             Path: The path that was written.
@@ -1226,7 +1389,7 @@ class WorldBankCommodities:
             path (str | Path): Destination ``.parquet`` path.
             **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
                 (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
-                ``change``).
+                ``change``, ``tidy``).
 
         Returns:
             Path: The path that was written.
@@ -1249,7 +1412,7 @@ class WorldBankCommodities:
             path (str | Path): Destination ``.json`` path.
             **kwargs (Any): Forwarded verbatim to :meth:`get_prices`
                 (``freq``, ``commodities``, ``start``, ``end``, ``wide``,
-                ``change``).
+                ``change``, ``tidy``).
 
         Returns:
             Path: The path that was written.
@@ -1262,6 +1425,93 @@ class WorldBankCommodities:
         frame.to_json(path, orient="records", date_format="iso", indent=2)
         _log.info("Wrote %d rows to %s", len(frame), path)
         return path
+
+
+def _to_tidy(long: pd.DataFrame, *, dim: str) -> pd.DataFrame:
+    """
+    Reshape a long prices/indices frame into the standard tidy shape.
+
+    The Pink Sheet has no series codes, so the workbook's series name is the
+    one dimension (``commodity`` or ``index``). ``value`` is the observation
+    and ``unit`` the unit from the workbook header (``"%"`` for percentage
+    changes); the monthly ``mdates`` label is dropped.
+
+    Args:
+        long (pd.DataFrame): A long frame with ``date``, ``dim``, a value
+            column (``price`` or ``value``) and ``unit``.
+        dim (str): The series-name column, kept as the dimension.
+
+    Returns:
+        pd.DataFrame: Columns ``date``, ``dim``, ``value`` (float64) and
+        ``unit`` (string, ``<NA>`` when blank), sorted by ``dim`` then date.
+    """
+    value_col = "price" if "price" in long.columns else "value"
+    tidy = pd.DataFrame(
+        {
+            "date": pd.to_datetime(long["date"]).astype("datetime64[ns]"),
+            dim: long[dim].astype("string"),
+            "value": pd.to_numeric(long[value_col], errors="coerce").astype("float64"),
+            # A blank unit string carries no information, so treat it as missing.
+            "unit": long["unit"].astype("string").replace("", pd.NA),
+        }
+    )
+    return tidy.sort_values([dim, "date"], kind="stable").reset_index(drop=True)
+
+
+def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
+    """
+    Convert a pandas result to a polars DataFrame, importing polars lazily.
+
+    polars is an optional extra, so it is only imported when a caller asks for
+    ``as_polars=True``. polars has no index, so a wide frame's date index is
+    turned into a ``date`` column first.
+
+    Args:
+        frame (pd.DataFrame): The pandas result to convert.
+
+    Returns:
+        pl.DataFrame: ``polars.from_pandas(frame)``.
+
+    Raises:
+        ImportError: If polars is not installed.
+    """
+    try:
+        import polars as pl
+    except ImportError as exc:
+        msg = (
+            "polars is not installed; install it with "
+            'pip install "worldbank-commodities[polars]"'
+        )
+        raise ImportError(msg) from exc
+    if isinstance(frame.index, pd.DatetimeIndex):
+        frame = frame.reset_index()
+    return pl.from_pandas(frame)
+
+
+def _key_strings(frame: pd.DataFrame, key_cols: Iterable[str]) -> pd.DataFrame:
+    """
+    Render a frame's key columns as comparable strings.
+
+    A CSV round-trip changes dtypes (a date comes back as text), so both sides
+    of a key comparison are cast to strings first; ``date`` is normalised to
+    one ISO format and missing values to ``""``.
+
+    Args:
+        frame (pd.DataFrame): A fetched or stored long frame.
+        key_cols (Iterable[str]): The identifying columns.
+
+    Returns:
+        pd.DataFrame: The key columns as plain strings, same index as ``frame``.
+    """
+    out = pd.DataFrame(index=frame.index)
+    for col in key_cols:
+        series = frame[col]
+        if col == "date":
+            series = pd.to_datetime(series, format="ISO8601").dt.strftime(
+                "%Y-%m-%dT%H:%M:%S"
+            )
+        out[col] = series.astype("string").fillna("").astype(str)
+    return out
 
 
 def _to_numeric(col: pd.Series) -> pd.Series:
@@ -1535,6 +1785,8 @@ class _Cli:
         wide: bool = False,
         change: str | None = None,
         out: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Fetch aggregate price indices and either print or write them.
@@ -1547,6 +1799,8 @@ class _Cli:
             wide (bool): One column per index when set.
             change (str | None): ``mom`` or ``yoy`` for percentage changes.
             out (str | None): If given, write here (format chosen by extension).
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: The rendered table, or a status line when ``out`` is used.
@@ -1558,6 +1812,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         if out is None:
             return frame.to_string(index=wide)
@@ -1574,6 +1829,8 @@ class _Cli:
         wide: bool = False,
         change: str | None = None,
         out: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Fetch prices and either print them or write them to ``out``.
@@ -1589,6 +1846,8 @@ class _Cli:
             out (str | None): If given, write to this path instead of printing.
                 The extension selects the format: ``.xlsx``/``.xls`` Excel,
                 ``.parquet`` Parquet, ``.json`` JSON, anything else CSV.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: The rendered table, or a status line when ``out`` is used.
@@ -1614,6 +1873,7 @@ class _Cli:
                 end=_as_text(end),
                 wide=wide,
                 change=change,
+                tidy=tidy,
             )
             return f"Wrote {out}"
         frame = self._wb.get_prices(
@@ -1623,6 +1883,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         return frame.to_string(index=wide)
 
@@ -1635,6 +1896,8 @@ class _Cli:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Write prices to a CSV file and report where they went.
@@ -1647,6 +1910,8 @@ class _Cli:
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
             change (str | None): ``mom`` or ``yoy`` for percentage changes.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: A status line naming the file written.
@@ -1660,6 +1925,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         return f"Wrote {path}"
 
@@ -1672,6 +1938,8 @@ class _Cli:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Write prices to an Excel (.xlsx) workbook and report where they went.
@@ -1684,6 +1952,8 @@ class _Cli:
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
             change (str | None): ``mom`` or ``yoy`` for percentage changes.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: A status line naming the file written.
@@ -1697,6 +1967,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         return f"Wrote {path}"
 
@@ -1709,6 +1980,8 @@ class _Cli:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Write prices to a Parquet file and report where they went.
@@ -1721,6 +1994,8 @@ class _Cli:
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
             change (str | None): ``mom`` or ``yoy`` for percentage changes.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: A status line naming the file written.
@@ -1734,6 +2009,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         return f"Wrote {path}"
 
@@ -1746,6 +2022,8 @@ class _Cli:
         end: str | None = None,
         wide: bool = False,
         change: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Write prices to a JSON file and report where they went.
@@ -1758,6 +2036,8 @@ class _Cli:
             end (str | None): Inclusive upper date bound.
             wide (bool): Return one column per commodity when set.
             change (str | None): ``mom`` or ``yoy`` for percentage changes.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: A status line naming the file written.
@@ -1771,6 +2051,7 @@ class _Cli:
             end=_as_text(end),
             wide=wide,
             change=change,
+            tidy=tidy,
         )
         return f"Wrote {path}"
 
@@ -1781,6 +2062,8 @@ class _Cli:
         commodities: list[str] | None = None,
         start: str | None = None,
         end: str | None = None,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Incrementally update a long-format CSV and report the row count.
@@ -1791,6 +2074,8 @@ class _Cli:
             commodities (list[str] | None): Commodity filter.
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: A status line with the number of rows added or revised.
@@ -1802,6 +2087,7 @@ class _Cli:
             commodities=commodities,
             start=_as_text(start),
             end=_as_text(end),
+            tidy=tidy,
         )
         return f"Wrote {len(changed):,} new/revised rows -> {path}"
 
@@ -1813,6 +2099,8 @@ class _Cli:
         start: str | None = None,
         end: str | None = None,
         include_revisions: bool = True,
+        *,
+        tidy: bool = False,
     ) -> str:
         """
         Print the rows missing from an existing long-format CSV.
@@ -1824,6 +2112,8 @@ class _Cli:
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             include_revisions (bool): Also surface revised values.
+            tidy (bool): Use the tidy shape (``date``, series name,
+                ``value``, ``unit``) instead of the default one.
 
         Returns:
             str: The missing rows rendered as text.
@@ -1835,6 +2125,7 @@ class _Cli:
             start=_as_text(start),
             end=_as_text(end),
             include_revisions=include_revisions,
+            tidy=tidy,
         )
         return missing.to_string(index=False)
 
