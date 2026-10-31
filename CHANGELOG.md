@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Retries with exponential backoff, for the landing-page scrape and the
+  workbook download: HTTP 429, 500, 502, 503 and 504, connection errors and
+  timeouts are retried after about 1s, 2s, 4s and 8s (jittered, capped at 30s; a
+  numeric `Retry-After` on 429/503 is honoured, also capped), for up to five
+  attempts. Other 4xx answers are never retried, and exhausted retries raise the
+  same `requests.HTTPError` (or connection error) as before. New `max_retries`
+  argument on `WorldBankCommodities` (default 4; 0 disables). Each retry is
+  logged at WARNING on the `worldbank_commodities` logger, and only successful
+  downloads are cached.
 - Opt-in tidy output: `get_prices(..., tidy=True)` and
   `get_indices(..., tidy=True)` (also through the `to_*` writers,
   `update_csv`/`new_observations` and `--tidy` on the CLI's data commands)
