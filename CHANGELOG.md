@@ -53,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A year or quarter `end` now covers the whole period, as a bound is a period
+  and both bounds are inclusive. **Behaviour change:** monthly data with
+  `end="2005"` (or CLI `--end 2005`) used to stop at January 2005, because the
+  bound was read as 2005-01-01; it now runs through December 2005.
+  `end="2005-Q2"` used to stop at April and now runs through June. Month and
+  day ends, and all `start` bounds, are unchanged.
+
 - `update_csv`/`new_observations` read a stored CSV as text and compare the
   `(commodity, date)` keys as strings, so dtype changes from the CSV round-trip
   cannot make stored rows look new.
