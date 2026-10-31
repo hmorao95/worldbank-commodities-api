@@ -9,9 +9,11 @@ the ``requests.Session`` used for HTTP.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import fire
 import pandas as pd
@@ -19,6 +21,9 @@ import pytest
 
 import worldbank_commodities.core as wbc
 from worldbank_commodities.core import Commodity, WorldBankCommodities
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # --------------------------------------------------------------------------- #
 # Fixtures / helpers
@@ -102,6 +107,9 @@ def _build_multisheet_bytes(
 
 class _FakeResponse:
     """Minimal stand-in for a :class:`requests.Response`."""
+
+    # Read by the client's debug log line after each request.
+    status_code = 200
 
     def __init__(self, *, text: str = "", content: bytes = b"") -> None:
         """Store the canned ``text``/``content`` payloads."""
@@ -872,6 +880,206 @@ def test_cli_get_prices_change(cli: wbc._Cli) -> None:
         ],
     )
     assert "%" in out
+
+
+# --------------------------------------------------------------------------- #
+# Logging
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture(autouse=True)
+def _reset_package_logger() -> Iterator[None]:
+    """Undo any CLI logging setup a test made, so tests stay independent."""
+    yield
+    log = logging.getLogger("worldbank_commodities")
+    for handler in list(log.handlers):
+        if getattr(handler, wbc._CLI_HANDLER_FLAG, False):
+            log.removeHandler(handler)
+            handler.close()
+    log.setLevel(logging.NOTSET)
+
+
+def test_download_and_cache_are_logged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Downloads log URL, status and size; cache hits and expiries say so."""
+    wb = WorldBankCommodities(cache_dir=tmp_path)
+    wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
+    monkeypatch.setattr(
+        wb.session, "get", lambda *a, **k: _FakeResponse(content=b"12345")
+    )
+    with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):
+        wb._download_workbook("monthly")
+        wb._download_workbook("monthly")
+        wb.cache_ttl_seconds = 0
+        wb._download_workbook("monthly")
+    assert "GET http://example/monthly.xlsx" in caplog.text
+    assert "HTTP 200 for http://example/monthly.xlsx" in caplog.text
+    assert "Downloaded the monthly workbook (5 bytes)" in caplog.text
+    assert "Cache hit: CMO-monthly.xlsx" in caplog.text
+    assert "Cache expired: CMO-monthly.xlsx" in caplog.text
+
+
+def test_discover_urls_is_logged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Scraping the landing page logs the request and the links found."""
+    wb = WorldBankCommodities(cache_dir=tmp_path)
+    html = '<a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">'
+    monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
+    with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):
+        wb.discover_urls()
+    assert f"GET {wbc._LANDING_PAGE}" in caplog.text
+    assert "Discovered workbook URLs" in caplog.text
+
+
+def test_load_logs_parse_summary(
+    client: WorldBankCommodities, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Parsing a sheet reports rows and series at INFO; reuse at DEBUG."""
+    with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):
+        client.get_prices(freq="monthly")
+        client.get_prices(freq="monthly")
+    assert "series from sheet 'Monthly Prices'" in caplog.text
+    assert "Reusing parsed monthly prices from memory" in caplog.text
+
+
+def test_writers_log_rows_written(
+    client: WorldBankCommodities, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every export logs how many rows went where."""
+    path = tmp_path / "p.csv"
+    with caplog.at_level(logging.INFO, logger="worldbank_commodities"):
+        client.to_csv(path, freq="monthly")
+    rows = len(pd.read_csv(path))
+    assert f"Wrote {rows} rows to {path}" in caplog.text
+
+
+def test_update_csv_logs_each_outcome(
+    client: WorldBankCommodities, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """update_csv logs creating, then finding nothing new."""
+    path = tmp_path / "prices.csv"
+    with caplog.at_level(logging.INFO, logger="worldbank_commodities"):
+        client.update_csv(path, freq="monthly")
+        client.update_csv(path, freq="monthly")
+    assert f"Created {path} with" in caplog.text
+    assert f"{path} is already up to date" in caplog.text
+
+
+def test_configure_logging_rejects_unknown_level() -> None:
+    """A misspelled level is a clear error, not a silent default."""
+    with pytest.raises(ValueError, match="log_level must be one of"):
+        wbc._configure_logging("loud")
+
+
+def test_configure_logging_does_not_stack_handlers() -> None:
+    """Reconfiguring replaces the CLI handlers instead of adding more."""
+    wbc._configure_logging("INFO")
+    wbc._configure_logging("DEBUG")
+    log = logging.getLogger("worldbank_commodities")
+    ours = [h for h in log.handlers if getattr(h, wbc._CLI_HANDLER_FLAG, False)]
+    assert len(ours) == 1
+    assert log.level == logging.DEBUG
+
+
+def test_configure_logging_console_goes_to_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Console log lines go to stderr so stdout stays pipeable."""
+    wbc._configure_logging("INFO")
+    logging.getLogger("worldbank_commodities").info("hello from the log")
+    captured = capsys.readouterr()
+    assert "hello from the log" in captured.err
+    assert "hello from the log" not in captured.out
+
+
+def _raise_runtime_error(msg: str) -> None:
+    """Raise a ``RuntimeError`` (gives the log a real traceback)."""
+    raise RuntimeError(msg)
+
+
+def test_log_file_tracebacks_have_no_color(tmp_path: Path) -> None:
+    """A traceback colored on the console is written to the file as plain text."""
+    log_file = tmp_path / "color.log"
+    wbc._configure_logging("DEBUG", str(log_file))
+    log = logging.getLogger("worldbank_commodities")
+    for handler in log.handlers:
+        if hasattr(handler.formatter, "force_color"):
+            handler.formatter.force_color = True  # type: ignore[union-attr]
+    with pytest.raises(RuntimeError) as info:
+        _raise_runtime_error("kaboom")
+    log.debug("Command failed", exc_info=(info.type, info.value, info.tb))
+    text = log_file.read_text(encoding="utf-8")
+    assert "RuntimeError: kaboom" in text
+    assert "\x1b[" not in text
+
+
+def test_configure_logging_file_gets_debug(tmp_path: Path) -> None:
+    """The log file records DEBUG lines even when the console is quieter."""
+    log_file = tmp_path / "run.log"
+    wbc._configure_logging("WARNING", str(log_file))
+    logging.getLogger("worldbank_commodities").debug("detail for the file")
+    text = log_file.read_text(encoding="utf-8")
+    assert "worldbank_commodities - DEBUG - detail for the file" in text
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["--log-level", "info", "list_commodities"],
+        ["list_commodities", "--log-level", "info"],
+    ],
+)
+def test_cli_log_level_flag(
+    command: list[str],
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--log-level works before or after the subcommand."""
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    out = fire.Fire(wbc._Cli, command=command)
+    assert "Crude oil, Brent" in out
+    assert logging.getLogger("worldbank_commodities").level == logging.INFO
+    # Log lines never land on stdout.
+    assert "INFO" not in capsys.readouterr().out
+
+
+def test_cli_bare_log_file_goes_to_outputs(
+    client: WorldBankCommodities, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bare --log-file name is written under outputs/."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    fire.Fire(wbc._Cli, command=["list_commodities", "--log-file", "run.log"])
+    text = (tmp_path / "outputs" / "run.log").read_text(encoding="utf-8")
+    assert "worldbank_commodities - INFO - Parsed" in text
+
+
+def test_main_writes_traceback_to_log_file(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """On an expected error the log file keeps the full traceback."""
+    log_file = tmp_path / "wb.log"
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "worldbank-commodities",
+            "--log-file",
+            str(log_file),
+            "get-prices",
+            "--freq",
+            "weekly",
+        ],
+    )
+    with pytest.raises(SystemExit):
+        wbc.main()
+    text = log_file.read_text(encoding="utf-8")
+    assert "Command failed" in text
+    assert "Traceback" in text
 
 
 # --------------------------------------------------------------------------- #

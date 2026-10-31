@@ -78,3 +78,33 @@ wb.list_indices()  # index names
 wb.get_indices(freq="monthly", indices="energy")  # base 2010=100
 wb.describe()  # per-commodity definitions
 ```
+
+## Logging
+
+The library logs to the `worldbank_commodities` logger and stays silent until
+you attach a handler. The landing-page scrape and each workbook download (URL,
+HTTP status, timing) and every cache hit or expiry go out at `DEBUG`; one
+summary line per download, parsed sheet, export or incremental update goes out
+at `INFO`. The World Bank files need no key, so there is nothing to redact.
+
+```python
+import logging
+
+logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("worldbank_commodities").setLevel(logging.INFO)
+```
+
+On the command line, two flags work with any command (before or after it):
+
+```bash
+# Colored log lines on stderr; stdout keeps only the command's output
+worldbank-commodities get-prices --commodities "Crude oil, Brent" --log-level info
+
+# Also append a full DEBUG log with timestamps (bare names go to outputs/)
+worldbank-commodities update-csv prices.csv --freq monthly --log-file wb.log
+```
+
+`--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
+CLI quiet) or `error`. When a command fails, the short error is printed as before
+and the full traceback goes to the log (visible with `--log-level debug`, always
+kept in `--log-file`).
