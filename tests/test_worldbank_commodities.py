@@ -13,7 +13,7 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import fire
 import pandas as pd
@@ -761,6 +761,63 @@ def test_cli_reports_errors_cleanly(
         wbc.main()
     assert excinfo.value.code == 1
     assert "Error: Unknown freq" in capsys.readouterr().err
+
+
+def test_cli_bare_year_bounds_filter_by_year(cli: wbc._Cli) -> None:
+    """``--start 1961 --end 1961`` keeps 1961 only (Fire passes ints)."""
+    out = fire.Fire(
+        cli,
+        command=["get_prices", "--freq", "annual", "--start", "1961", "--end", "1961"],
+    )
+    assert "1961" in out
+    assert "1960" not in out
+    assert "1962" not in out
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["get_prices"],
+        ["get_prices", "--out", "prices.csv"],
+        ["get_indices"],
+        ["to_csv", "prices.csv"],
+        ["to_excel", "prices.xlsx"],
+        ["to_parquet", "prices.parquet"],
+        ["to_json", "prices.json"],
+        ["update_csv", "prices.csv"],
+        ["new_observations", "have.csv"],
+    ],
+)
+def test_cli_date_bounds_reach_library_as_text(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: list[str]
+) -> None:
+    """Every date-bounded command hands bare years on as strings."""
+    seen: dict[str, object] = {}
+
+    class _Recorder:
+        """Fake client recording the date bounds it is called with."""
+
+        @staticmethod
+        def _record(*args: object, **kwargs: object) -> pd.DataFrame:
+            """Store ``start``/``end`` and return an empty frame."""
+            seen.update(start=kwargs["start"], end=kwargs["end"])
+            return pd.DataFrame()
+
+        get_prices = get_indices = update_csv = new_observations = _record
+        to_csv = to_excel = to_parquet = to_json = _record
+
+    # Bare output names resolve into outputs/ under the working directory.
+    monkeypatch.chdir(tmp_path)
+    # Patch the class so the CLI never builds a real client (or its cache dir).
+    monkeypatch.setattr(wbc, "WorldBankCommodities", _Recorder)
+    fire.Fire(wbc._Cli, command=[*command, "--start", "1961", "--end", "196112"])
+    assert seen == {"start": "1961", "end": "196112"}
+
+
+def test_get_prices_tolerates_int_bounds(client: WorldBankCommodities) -> None:
+    """A bare int year is read as that year, not as epoch nanoseconds."""
+    frame = client.get_prices("annual", start=cast("str", 1961))
+    assert frame["date"].dt.year.unique().tolist() == [1961, 1962]
 
 
 def test_cli_get_prices_prints(cli: wbc._Cli) -> None:
