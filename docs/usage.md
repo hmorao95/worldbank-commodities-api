@@ -42,6 +42,22 @@ wb.get_prices(
 The long output has columns `date, commodity, price, unit`, plus a Stata-style
 `mdates` id (e.g. `1960m1`) for the monthly frequency.
 
+## Tidy output and polars
+
+Both are opt-in; the default frames above never change. `tidy=True` (on
+`get_prices`, `get_indices`, the writers and `update_csv`/`new_observations`;
+`--tidy` on the CLI) returns exactly `date` (period start), `commodity` (the
+workbook's series name, or `index` for `get_indices`), `value` (float64) and
+`unit` (`<NA>` when blank), sorted by name then date. It cannot be combined with
+`wide`.
+
+```python
+wb.get_prices(freq="monthly", commodities="crude oil", tidy=True)
+wb.get_prices(freq="monthly", tidy=True, as_polars=True)  # polars.DataFrame
+```
+
+`as_polars=True` needs the optional extra: `pip install "worldbank-commodities[polars]"`.
+
 ## Percentage changes
 
 ```python
@@ -55,6 +71,7 @@ wb.get_prices(freq="monthly", change="yoy")  # year-over-year %
 wb.to_csv("prices.csv", freq="monthly")
 wb.to_excel("prices.xlsx", freq="monthly")
 wb.to_parquet("prices.parquet", freq="monthly")
+wb.to_parquet("tidy.parquet", freq="monthly", tidy=True)
 wb.to_json("prices.json", freq="monthly")
 ```
 
@@ -67,6 +84,7 @@ from what you already have (a DataFrame or a CSV path).
 
 ```python
 wb.update_csv("commodities_monthly.csv", freq="monthly")
+wb.update_csv("commodities_tidy.csv", freq="monthly", tidy=True)  # tidy file
 
 missing = wb.new_observations(existing_frame, freq="monthly")
 ```

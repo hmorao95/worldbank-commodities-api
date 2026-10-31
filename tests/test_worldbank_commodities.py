@@ -141,8 +141,13 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodit
 
 
 @pytest.fixture
-def cli(client: WorldBankCommodities) -> wbc._Cli:
+def cli(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> wbc._Cli:
     """The Fire CLI facade, bound to the mocked client."""
+    # The facade builds a default client first, whose cache dir lives under
+    # the home directory; point that at tmp_path so tests never touch it.
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     facade = wbc._Cli()
     facade._wb = client  # swap the real client for the offline mock
     return facade
@@ -1157,3 +1162,198 @@ def test_pyproject_and_citation_versions_agree() -> None:
     pyproject = _file_version(root / "pyproject.toml", r'^version = "([^"]+)"')
     citation = _file_version(root / "CITATION.cff", r'^version:\s*"?([^"\s]+)"?')
     assert pyproject == citation
+
+
+# --------------------------------------------------------------------------- #
+# Tidy output, polars, incremental updates in the tidy shape
+# --------------------------------------------------------------------------- #
+
+_TIDY_PRICE_COLUMNS = ["date", "commodity", "value", "unit"]
+_BRENT = "Crude oil, Brent"
+
+
+def _assert_tidy(frame: pd.DataFrame, dim: str) -> None:
+    """Check the exact tidy columns, their order, dtypes and index."""
+    assert list(frame.columns) == ["date", dim, "value", "unit"]
+    assert frame["date"].dtype == "datetime64[ns]"
+    assert frame[dim].dtype == "string"
+    assert frame["value"].dtype == "float64"
+    assert frame["unit"].dtype == "string"
+    assert frame.index.tolist() == list(range(len(frame)))
+
+
+def test_get_prices_default_shape_unchanged(client: WorldBankCommodities) -> None:
+    """Without the new flags the long frame keeps its original columns."""
+    frame = client.get_prices("monthly")
+    assert list(frame.columns) == ["date", "mdates", "commodity", "price", "unit"]
+
+
+def test_get_prices_tidy_shape(client: WorldBankCommodities) -> None:
+    """``tidy=True`` returns exactly date, commodity, value, unit."""
+    frame = client.get_prices("monthly", tidy=True)
+    _assert_tidy(frame, "commodity")
+    assert len(frame) == 5
+    expected = frame.sort_values(["commodity", "date"]).reset_index(drop=True)
+    pd.testing.assert_frame_equal(frame, expected)
+    brent = frame[frame["commodity"] == _BRENT]
+    assert brent["unit"].unique().tolist() == ["$/bbl"]
+    assert brent["value"].tolist() == [10.0, 11.0, 12.0]
+    assert brent["date"].iloc[0] == pd.Timestamp("1960-01-01")
+
+
+def test_get_prices_tidy_annual_and_change(client: WorldBankCommodities) -> None:
+    """Annual dates are 1 Jan; percentage changes carry the unit ``%``."""
+    annual = client.get_prices("annual", tidy=True)
+    _assert_tidy(annual, "commodity")
+    assert annual["date"].iloc[0] == pd.Timestamp("1960-01-01")
+    change = client.get_prices("monthly", change="mom", tidy=True)
+    assert change["unit"].unique().tolist() == ["%"]
+
+
+def test_get_indices_tidy_shape(client: WorldBankCommodities) -> None:
+    """Tidy indices use the ``index`` dimension and the 2010=100 unit."""
+    frame = client.get_indices("monthly", tidy=True)
+    _assert_tidy(frame, "index")
+    assert frame["index"].unique().tolist() == ["Energy", "Non-energy"]
+    assert frame["unit"].unique().tolist() == ["2010=100"]
+
+
+def test_to_tidy_blank_unit_is_na() -> None:
+    """A blank unit is reported as <NA>; non-numeric values become NaN."""
+    long = pd.DataFrame(
+        {
+            "date": [pd.Timestamp("2020-01-01")],
+            "commodity": ["X"],
+            "price": ["n/a"],
+            "unit": [""],
+        }
+    )
+    tidy = wbc._to_tidy(long, dim="commodity")
+    _assert_tidy(tidy, "commodity")
+    assert tidy["unit"].isna().all()
+    assert tidy["value"].isna().all()
+
+
+def test_get_prices_wide_and_tidy_conflict(client: WorldBankCommodities) -> None:
+    """Asking for both the wide and the tidy shape is an error."""
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        client.get_prices("monthly", wide=True, tidy=True)
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        client.get_indices("monthly", wide=True, tidy=True)
+
+
+def test_get_prices_as_polars(client: WorldBankCommodities) -> None:
+    """``as_polars`` returns polars frames for every shape."""
+    pl = pytest.importorskip("polars")
+    tidy = client.get_prices("monthly", tidy=True, as_polars=True)
+    assert isinstance(tidy, pl.DataFrame)
+    assert tidy.columns == _TIDY_PRICE_COLUMNS
+    assert tidy.height == 5
+    wide = client.get_prices("monthly", wide=True, as_polars=True)
+    assert wide.columns[:2] == ["date", "mdates"]
+    indices = client.get_indices("monthly", tidy=True, as_polars=True)
+    assert indices.columns == ["date", "index", "value", "unit"]
+
+
+def test_as_polars_missing_dependency(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without polars installed, ``as_polars`` explains how to get it."""
+    # A None entry in sys.modules makes ``import polars`` raise ImportError.
+    monkeypatch.setitem(sys.modules, "polars", None)
+    with pytest.raises(
+        ImportError, match=r'pip install "worldbank-commodities\[polars\]"'
+    ):
+        client.get_prices("monthly", as_polars=True)
+
+
+def test_to_parquet_tidy_round_trip(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A tidy Parquet extract reads back equal to the frame."""
+    path = client.to_parquet(tmp_path / "t.parquet", freq="monthly", tidy=True)
+    pd.testing.assert_frame_equal(
+        pd.read_parquet(path), client.get_prices("monthly", tidy=True)
+    )
+
+
+def test_update_csv_tidy_first_run_and_idempotent(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """Tidy update_csv writes everything once, then leaves the file alone."""
+    path = tmp_path / "tidy.csv"
+    assert len(client.update_csv(path, freq="monthly", tidy=True)) == 5
+    assert list(pd.read_csv(path).columns) == _TIDY_PRICE_COLUMNS
+    before = path.read_bytes()
+    assert client.update_csv(path, freq="monthly", tidy=True).empty
+    assert path.read_bytes() == before
+
+
+def test_update_csv_tidy_appends_only_new(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """Only rows missing from the tidy CSV are added."""
+    path = tmp_path / "tidy.csv"
+    client.get_prices("monthly", tidy=True).iloc[:2].to_csv(path, index=False)
+    assert len(client.update_csv(path, freq="monthly", tidy=True)) == 3
+    assert len(pd.read_csv(path)) == 5
+
+
+def test_update_csv_tidy_overwrites_revision_and_keeps_history(
+    client: WorldBankCommodities, tmp_path: Path
+) -> None:
+    """A revised tidy value is overwritten; stored history is kept."""
+    path = tmp_path / "tidy.csv"
+    client.update_csv(path, freq="monthly", tidy=True)
+    stored = pd.read_csv(path)
+    stored.loc[0, "value"] = 999.0
+    old = stored.iloc[[0]].assign(date="1959-12-01", value=1.0)
+    pd.concat([stored, old]).to_csv(path, index=False)
+
+    changed = client.update_csv(path, freq="monthly", tidy=True)
+    assert len(changed) == 1
+    assert changed["value"].item() == pytest.approx(10.0)
+    written = pd.read_csv(path)
+    assert len(written) == 6
+    brent = written[written["commodity"] == _BRENT]
+    assert brent["date"].tolist()[:2] == ["1959-12-01", "1960-01-01"]
+    assert brent["value"].tolist()[:2] == [1.0, 10.0]
+
+
+def test_new_observations_tidy(client: WorldBankCommodities, tmp_path: Path) -> None:
+    """new_observations compares against a tidy frame or tidy CSV."""
+    full = client.get_prices("monthly", tidy=True)
+    missing = client.new_observations(full.iloc[1:], freq="monthly", tidy=True)
+    pd.testing.assert_frame_equal(missing, full.iloc[:1].reset_index(drop=True))
+    path = tmp_path / "have.csv"
+    full.to_csv(path, index=False)
+    assert client.new_observations(path, freq="monthly", tidy=True).empty
+
+
+def test_cli_get_prices_tidy(cli: wbc._Cli, tmp_path: Path) -> None:
+    """``get-prices --tidy`` prints and writes the tidy shape."""
+    text = fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--tidy"])
+    assert text.splitlines()[0].split() == _TIDY_PRICE_COLUMNS
+    out = tmp_path / "t.parquet"
+    fire.Fire(cli, command=["get-prices", "--out", str(out), "--tidy"])
+    assert list(pd.read_parquet(out).columns) == _TIDY_PRICE_COLUMNS
+
+
+def test_cli_to_parquet_and_indices_tidy(cli: wbc._Cli, tmp_path: Path) -> None:
+    """``to-parquet --tidy`` and ``get-indices --tidy`` use the tidy shape."""
+    out = tmp_path / "t.parquet"
+    fire.Fire(cli, command=["to-parquet", str(out), "--tidy"])
+    assert list(pd.read_parquet(out).columns) == _TIDY_PRICE_COLUMNS
+    text = fire.Fire(cli, command=["get-indices", "--tidy"])
+    assert text.splitlines()[0].split() == ["date", "index", "value", "unit"]
+
+
+def test_cli_update_csv_tidy(cli: wbc._Cli, tmp_path: Path) -> None:
+    """``update-csv --tidy`` keeps a tidy CSV; reruns add nothing."""
+    out = tmp_path / "t.csv"
+    command = ["update-csv", str(out), "--tidy"]
+    assert "5 new/revised rows" in fire.Fire(cli, command=command)
+    assert list(pd.read_csv(out).columns) == _TIDY_PRICE_COLUMNS
+    assert "0 new/revised rows" in fire.Fire(cli, command=command)
+    shown = fire.Fire(cli, command=["new-observations", str(out), "--tidy"])
+    assert "Empty DataFrame" in shown

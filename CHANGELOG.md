@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Opt-in tidy output: `get_prices(..., tidy=True)` and
+  `get_indices(..., tidy=True)` (also through the `to_*` writers,
+  `update_csv`/`new_observations` and `--tidy` on the CLI's data commands)
+  return exactly `date`, the series name (`commodity` / `index`), `value`
+  (float64) and `unit` (from the workbook header, `%` with `change`, `<NA>` when
+  blank), sorted by name then date. The default output is unchanged.
+- Opt-in polars output: `as_polars=True` on `get_prices`/`get_indices` returns a
+  `polars.DataFrame`, with `@overload`ed return types. polars is an optional
+  extra: `pip install "worldbank-commodities[polars]"`.
+
 - Logging: the library now logs to the `worldbank_commodities` logger (silent by
   default via a `NullHandler`). The landing-page scrape and workbook downloads
   (URL, status, timing) and cache hits and expiries are logged at DEBUG; a
@@ -27,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   (`worldbank-commodities`). GitHub redirects the old URLs.
 
 ### Fixed
+
+- `update_csv`/`new_observations` read a stored CSV as text and compare the
+  `(commodity, date)` keys as strings, so dtype changes from the CSV round-trip
+  cannot make stored rows look new.
 
 - CLI date bounds given as a bare year (`--start 1990`, `--end 2024`) now
   filter by that year. Python Fire passes such values as ints, which

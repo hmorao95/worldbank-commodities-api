@@ -185,6 +185,52 @@ What the options mean:
   for a side-by-side spreadsheet. Run `wb.list_commodities()` to see the exact
   names.
 
+### Tidy output
+
+The default long frame never changes. Pass `tidy=True` to `get_prices`,
+`get_indices`, the `to_*` writers or `update_csv`/`new_observations` (CLI:
+`--tidy`) for a standard long shape with exactly these columns:
+
+| Column | Type | Content |
+|---|---|---|
+| `date` | `datetime64[ns]` | Period start (month → 1st, year → 1 Jan) |
+| `commodity` | string | The workbook's series name (`index` for `get_indices`); the Pink Sheet has no codes |
+| `value` | float64 | The observation |
+| `unit` | string | From the workbook's units row (`2010=100` for indices, `%` with `change`); `<NA>` when blank |
+
+Rows are sorted by the series name, then `date`; `mdates` is dropped. `tidy`
+cannot be combined with `wide`.
+
+```python
+wb.get_prices(freq="monthly", commodities="crude oil", tidy=True)
+```
+
+### Polars
+
+Pass `as_polars=True` (with or without `tidy`) to get a
+[polars](https://pola.rs/) DataFrame; a wide frame's date index becomes a `date`
+column. polars is an optional extra:
+
+```bash
+pip install "worldbank-commodities[polars]"
+```
+
+```python
+wb.get_prices(freq="monthly", tidy=True, as_polars=True)
+```
+
+Type checkers see `pd.DataFrame` by default and `pl.DataFrame` when
+`as_polars=True`.
+
+### Parquet
+
+`to_parquet()` (CLI: `to-parquet PATH`, or `get-prices --out file.parquet`)
+writes any of the shapes:
+
+```python
+wb.to_parquet("prices.parquet", freq="monthly", tidy=True)
+```
+
 ## Command line
 
 The CLI is generated from the library with
@@ -257,14 +303,14 @@ for a single command, to see this from the CLI.
 | `list-commodities` | (none) | `--freq` |
 | `list-indices` | (none) | `--freq` |
 | `describe` | (none) | `--freq` |
-| `get-prices` | (none) | `--freq --commodities --start --end --wide --change --out` |
-| `get-indices` | (none) | `--freq --indices --start --end --wide --change --out` |
-| `to-csv` | `PATH` | `--freq --commodities --start --end --wide --change` |
-| `to-excel` | `PATH` | `--freq --commodities --start --end --wide --change` |
-| `to-parquet` | `PATH` | `--freq --commodities --start --end --wide --change` |
-| `to-json` | `PATH` | `--freq --commodities --start --end --wide --change` |
-| `update-csv` | `PATH` | `--freq --commodities --start --end` |
-| `new-observations` | `EXISTING` | `--freq --commodities --start --end --include-revisions` |
+| `get-prices` | (none) | `--freq --commodities --start --end --wide --change --out --tidy` |
+| `get-indices` | (none) | `--freq --indices --start --end --wide --change --out --tidy` |
+| `to-csv` | `PATH` | `--freq --commodities --start --end --wide --change --tidy` |
+| `to-excel` | `PATH` | `--freq --commodities --start --end --wide --change --tidy` |
+| `to-parquet` | `PATH` | `--freq --commodities --start --end --wide --change --tidy` |
+| `to-json` | `PATH` | `--freq --commodities --start --end --wide --change --tidy` |
+| `update-csv` | `PATH` | `--freq --commodities --start --end --tidy` |
+| `new-observations` | `EXISTING` | `--freq --commodities --start --end --include-revisions --tidy` |
 
 For `get-prices`, `--out` picks the format by extension (`.xlsx`/`.xls` Excel,
 `.parquet` Parquet, `.json` JSON, otherwise CSV); without `--out` it prints a
@@ -280,6 +326,7 @@ folder; pass a path with a directory to write elsewhere.
 | `--start`, `--end` | e.g. `2000-01`, `2000` | Inclusive date bounds. |
 | `--wide` | flag | One column per commodity indexed by date (plus a leading `mdates` column for monthly). Default is long: one row per observation. |
 | `--change` | `mom`, `yoy` | Return percentage changes instead of levels: month-over-month, or year-over-year (12 months for monthly, 1 step for annual). |
+| `--tidy` | flag | Use the [tidy shape](#tidy-output) (`date`, series name, `value`, `unit`). |
 | `--include-revisions` | flag (default on) | For `new-observations`: also return values the World Bank has since revised, not only unseen rows. |
 | `--log-level` | `debug`, `info`, `warning`, `error` | Console log threshold (default `warning`); log lines go to stderr. Works with any command. |
 | `--log-file` | path | Append a full DEBUG log with timestamps (a bare name goes to `outputs/`). Works with any command. |
@@ -295,17 +342,17 @@ WorldBankCommodities(cache_dir=None, cache_ttl_hours=24.0, timeout=60.0, session
 | `list_commodities(freq="monthly")` | DataFrame of `commodity`, `unit` |
 | `list_indices(freq="monthly")` | DataFrame of index names |
 | `describe(freq="monthly")` | Definitions: `group`, `commodity`, `description` |
-| `get_prices(freq="monthly", commodities=None, start=None, end=None, wide=False, change=None)` | Long or wide DataFrame |
-| `get_indices(freq="monthly", indices=None, start=None, end=None, wide=False, change=None)` | Aggregate price indices (base 2010=100) |
+| `get_prices(freq="monthly", commodities=None, start=None, end=None, wide=False, change=None, *, tidy=False, as_polars=False)` | Long, wide or tidy DataFrame (polars with `as_polars=True`) |
+| `get_indices(freq="monthly", indices=None, start=None, end=None, wide=False, change=None, *, tidy=False, as_polars=False)` | Aggregate price indices (base 2010=100) |
 | `to_csv(path, **kwargs)` | Writes CSV; returns the `Path` |
 | `to_excel(path, **kwargs)` | Writes `.xlsx`; returns the `Path` |
 | `to_parquet(path, **kwargs)` | Writes `.parquet`; returns the `Path` |
 | `to_json(path, **kwargs)` | Writes JSON records; returns the `Path` |
-| `update_csv(path, freq="monthly", commodities=None, start=None, end=None)` | Upserts the CSV; returns the added/revised rows |
-| `new_observations(existing, freq="monthly", commodities=None, start=None, end=None, include_revisions=True)` | Rows missing from `existing` (DataFrame or CSV path) |
+| `update_csv(path, freq="monthly", commodities=None, start=None, end=None, *, tidy=False)` | Upserts the CSV; returns the added/revised rows |
+| `new_observations(existing, freq="monthly", commodities=None, start=None, end=None, include_revisions=True, tidy=False)` | Rows missing from `existing` (DataFrame or CSV path) |
 
 The `to_*` writers forward `**kwargs` to `get_prices` (`freq`, `commodities`,
-`start`, `end`, `wide`, `change`). The long output columns are `[date, commodity,
+`start`, `end`, `wide`, `change`, `tidy`). The long output columns are `[date, commodity,
 price, unit]`, plus `mdates` for the monthly frequency. With `change="mom"` or
 `"yoy"` the values are percentage changes and the unit is `%`.
 
@@ -328,6 +375,10 @@ print(f"added {len(new_rows)} observations")
 
 This works on the tidy long format (`[date, commodity, price, unit]`); wide CSVs
 are not supported for incremental merging.
+
+With `tidy=True` the file is kept in the [tidy shape](#tidy-output) (same
+`(commodity, date)` key); use the same setting on every run. Keys are
+compared as text, so the CSV round-trip never makes stored rows look new.
 
 ### Just the delta, in memory
 
