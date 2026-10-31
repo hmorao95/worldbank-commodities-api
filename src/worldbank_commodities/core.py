@@ -49,6 +49,7 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
     annotations,
 )
 
+import enum  # Defines the DEFAULT_CACHE_DIR sentinel.
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import logging  # Reports downloads, cache hits and parsing progress.
 import random  # Jitters the retry backoff so clients do not retry in lockstep.
@@ -71,7 +72,36 @@ if TYPE_CHECKING:
     import polars as pl
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
-__all__ = ["Commodity", "WorldBankCommodities"]
+__all__ = ["DEFAULT_CACHE_DIR", "Commodity", "WorldBankCommodities"]
+
+
+class _DefaultCacheDir(enum.Enum):
+    """
+    Type of :data:`DEFAULT_CACHE_DIR`, the default ``cache_dir`` argument.
+
+    A one-member enum rather than a ``Path``, so the home directory is looked up
+    when a client is built rather than when the module is imported.
+    """
+
+    DEFAULT = "default"
+
+    def __repr__(self) -> str:
+        """
+        Show the public name in signatures and ``help()``.
+
+        Returns:
+            str: ``"DEFAULT_CACHE_DIR"``.
+        """
+        return "DEFAULT_CACHE_DIR"
+
+
+DEFAULT_CACHE_DIR = _DefaultCacheDir.DEFAULT
+"""
+Default ``cache_dir``: cache in ``~/.cache/worldbank_commodities``.
+
+The home directory is resolved when the client is constructed, not at import.
+Pass ``cache_dir=None`` (or ``""``) instead to turn the on-disk cache off.
+"""
 
 # Official Commodity Markets landing page. We scrape it for the current workbook
 # links rather than hardcoding URLs, because the World Bank rotates the hash in
@@ -211,8 +241,9 @@ class WorldBankCommodities:
 
     Args:
         cache_dir (str | Path | None): Directory used to cache the downloaded
-            Excel workbooks. Defaults to ``~/.cache/worldbank_commodities``. Pass
-            a falsy value to disable on-disk caching entirely.
+            Excel workbooks. Defaults to :data:`DEFAULT_CACHE_DIR`, i.e.
+            ``~/.cache/worldbank_commodities`` (resolved when the client is
+            built). ``None`` (or ``""``) disables on-disk caching entirely.
         cache_ttl_hours (float): How long a cached workbook is considered fresh.
             The Pink Sheet updates monthly, so the 24-hour default rarely serves
             stale data while still avoiding needless downloads.
@@ -257,7 +288,7 @@ class WorldBankCommodities:
 
     def __init__(
         self,
-        cache_dir: str | Path | None = None,
+        cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
         cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
         session: requests.Session | None = None,
@@ -272,8 +303,9 @@ class WorldBankCommodities:
         in-memory caches.
 
         Args:
-            cache_dir (str | Path | None): Where to cache workbooks, or a falsy
-                value to disable disk caching.
+            cache_dir (str | Path | None): Where to cache workbooks; omit it
+                (or pass :data:`DEFAULT_CACHE_DIR`) for the default, ``None``
+                to disable disk caching.
             cache_ttl_hours (float): Freshness window for cached workbooks.
             timeout (float): Per-request timeout in seconds.
             session (requests.Session | None): Optional pre-built HTTP session.
@@ -288,7 +320,9 @@ class WorldBankCommodities:
         self.max_retries = max_retries
         # A literal ``None`` means "use the default per-user cache directory";
         # any other falsy value (e.g. "") disables caching below.
-        if cache_dir is None:
+        # None (or any falsy value) disables the cache; the sentinel default is
+        # resolved here, not at import, so a patched ``Path.home`` is honoured.
+        if isinstance(cache_dir, _DefaultCacheDir):
             cache_dir = Path.home() / ".cache" / "worldbank_commodities"
         self.cache_dir = Path(cache_dir) if cache_dir else None
         # Create the directory up front so later writes never race on it.

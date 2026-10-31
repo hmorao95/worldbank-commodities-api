@@ -11,11 +11,18 @@ Exports:
     Commodity: Immutable metadata (name and unit) for one price series.
     WorldBankCommodities: The main client for discovering, downloading and
         parsing the price workbooks.
+    DEFAULT_CACHE_DIR: Default ``cache_dir`` (``~/.cache/worldbank_commodities``); pass
+        ``cache_dir=None`` instead to turn the on-disk cache off.
     main: Entry point for the ``python-fire`` command-line interface.
 """
 
 from __future__ import annotations
 
-from worldbank_commodities.core import Commodity, WorldBankCommodities, main
+from worldbank_commodities.core import (
+    DEFAULT_CACHE_DIR,
+    Commodity,
+    WorldBankCommodities,
+    main,
+)
 
-__all__ = ["Commodity", "WorldBankCommodities", "main"]
+__all__ = ["DEFAULT_CACHE_DIR", "Commodity", "WorldBankCommodities", "main"]

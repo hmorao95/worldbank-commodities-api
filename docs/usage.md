@@ -9,6 +9,11 @@ from worldbank_commodities import WorldBankCommodities
 wb = WorldBankCommodities()
 ```
 
+The workbook cache lives in `~/.cache/worldbank_commodities` by default (the
+`DEFAULT_CACHE_DIR` sentinel, resolved when the client is built). Pass
+`cache_dir="some/dir"` to put it elsewhere, or `cache_dir=None` to turn the
+on-disk cache off.
+
 ## Frequencies
 
 `freq` selects the dataset:
