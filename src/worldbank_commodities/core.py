@@ -51,9 +51,10 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import logging  # Reports downloads, cache hits and parsing progress.
+import random  # Jitters the retry backoff so clients do not retry in lockstep.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
 import sys  # Writes clean CLI error messages to stderr.
-import time  # Compares the cache file's mtime against the freshness TTL.
+import time  # Cache freshness (mtime), request timing and retry waits.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
@@ -89,6 +90,23 @@ _USER_AGENT = (
     "+https://www.worldbank.org/en/research/commodity-markets)"
 )
 
+# Retry policy. Rate limiting (429) and server-side hiccups (5xx gateway and
+# availability errors) are retried; every other 4xx means the request itself is
+# wrong and fails at once.
+_MAX_RETRIES = 4  # retries after the first attempt, so five attempts in all
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+# Statuses whose numeric ``Retry-After`` header sets the wait.
+_RETRY_AFTER_STATUSES = frozenset({429, 503})
+_RETRY_BACKOFF = 1.0  # first wait in seconds; doubled for each further retry
+_RETRY_MAX_WAIT = 30.0  # cap on any single wait, a server's Retry-After included
+# Transport failures worth another try (a refused or dropped connection, a
+# timeout, a truncated body); anything else, such as a malformed URL, is not.
+_RETRY_ERRORS = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+
 # Tokens the World Bank uses in the sheets to mean "not available"; each must be
 # converted to NaN. The ellipsis shows up both as the proper Unicode character
 # and as a mojibake replacement byte, depending on the workbook's encoding, so
@@ -107,6 +125,46 @@ _LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # Marks the handlers the CLI installs, so reconfiguring replaces them instead of
 # stacking duplicates.
 _CLI_HANDLER_FLAG = "_worldbank_commodities_cli_handler"
+
+
+def _jitter() -> float:
+    """
+    Return a random factor that spreads retry waits by plus or minus 20%.
+
+    Clients that failed together would otherwise retry together; the jitter
+    breaks that up. Tests patch this to 1.0 to get exact waits.
+
+    Returns:
+        float: A factor between 0.8 and 1.2.
+    """
+    return random.uniform(0.8, 1.2)  # ruff: ignore[suspicious-non-cryptographic-random-usage] - jitter, not crypto
+
+
+def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> float:
+    """
+    Return how long to wait before retrying after failed attempt ``attempt``.
+
+    A numeric ``Retry-After`` header on a 429 or 503 answer wins (HTTP-date
+    values are not parsed and fall back to the backoff). Otherwise the wait is
+    exponential: about 1s, 2s, 4s, 8s for attempts 1 to 4, jittered. Either way
+    it is capped at ``_RETRY_MAX_WAIT`` seconds.
+
+    Args:
+        attempt (int): The attempt that just failed, starting at 1.
+        status (int | None): Its HTTP status, or ``None`` for a transport error.
+        retry_after (str | None): Its ``Retry-After`` header, if any.
+
+    Returns:
+        float: Seconds to wait.
+    """
+    if status in _RETRY_AFTER_STATUSES and retry_after:
+        try:
+            seconds = float(retry_after.strip())
+        except ValueError:
+            seconds = -1.0
+        if seconds >= 0:  # also False for NaN
+            return min(seconds, _RETRY_MAX_WAIT)
+    return min(_RETRY_BACKOFF * 2.0 ** (attempt - 1) * _jitter(), _RETRY_MAX_WAIT)
 
 
 @dataclass(frozen=True)
@@ -163,6 +221,14 @@ class WorldBankCommodities:
         session (requests.Session | None): Optional pre-configured session, for
             example one already set up to route through a corporate proxy. When
             omitted a fresh session is created.
+        max_retries (int): How often a transient failure (HTTP 429, 500, 502,
+            503, 504, a connection error or a timeout) is retried, for both the
+            page scrape and the workbook download, with exponential backoff
+            (about 1s, 2s, 4s, 8s, jittered, capped at 30s; a numeric
+            ``Retry-After`` wins on 429/503). Other 4xx answers are never
+            retried. ``0`` disables retries. The retries are done by this
+            client, so they also apply to a supplied ``session``; pass 0 if that
+            session already retries on its own.
     """
 
     # The monthly and annual workbooks name their price worksheets differently,
@@ -195,6 +261,7 @@ class WorldBankCommodities:
         cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
         session: requests.Session | None = None,
+        max_retries: int = _MAX_RETRIES,
     ) -> None:
         """
         Initialise the client and prepare the cache directory and session.
@@ -210,7 +277,15 @@ class WorldBankCommodities:
             cache_ttl_hours (float): Freshness window for cached workbooks.
             timeout (float): Per-request timeout in seconds.
             session (requests.Session | None): Optional pre-built HTTP session.
+            max_retries (int): Retries of a transient failure; 0 disables them.
+
+        Raises:
+            ValueError: If ``max_retries`` is negative.
         """
+        if max_retries < 0:
+            msg = f"max_retries must be 0 or more, not {max_retries}"
+            raise ValueError(msg)
+        self.max_retries = max_retries
         # A literal ``None`` means "use the default per-user cache directory";
         # any other falsy value (e.g. "") disables caching below.
         if cache_dir is None:
@@ -232,6 +307,65 @@ class WorldBankCommodities:
         self._url_cache: dict[str, str] = {}
         self._frame_cache: dict[str, pd.DataFrame] = {}
         self._meta_cache: dict[str, list[Commodity]] = {}
+
+    # ------------------------------------------------------------------ #
+    # HTTP
+    # ------------------------------------------------------------------ #
+    def _get(self, url: str) -> requests.Response:
+        """
+        GET ``url``, retrying transient failures, and return the last response.
+
+        HTTP 429/500/502/503/504 and connection errors or timeouts are retried
+        up to :attr:`max_retries` times (see :func:`_retry_wait` for the waits),
+        each retry logged at WARNING. Once the retries are used up the last
+        response is returned, for the caller's ``raise_for_status``, or the last
+        transport error is raised as is.
+
+        Args:
+            url (str): The absolute request URL.
+
+        Returns:
+            requests.Response: The final response, whatever its status.
+
+        Raises:
+            requests.RequestException: On a transport error that is not
+                retried, or that persists through every retry.
+        """
+        attempts = self.max_retries + 1
+        attempt = 1
+        while True:
+            _log.debug("GET %s", url)
+            started = time.monotonic()
+            try:
+                resp = self.session.get(url, timeout=self.timeout)
+            except requests.RequestException as exc:
+                if attempt >= attempts or not isinstance(exc, _RETRY_ERRORS):
+                    raise
+                reason = type(exc).__name__
+                wait = _retry_wait(attempt, None, None)
+            else:
+                _log.debug(
+                    "HTTP %s for %s in %.2fs",
+                    resp.status_code,
+                    url,
+                    time.monotonic() - started,
+                )
+                if attempt >= attempts or resp.status_code not in _RETRY_STATUSES:
+                    return resp
+                reason = f"HTTP {resp.status_code}"
+                wait = _retry_wait(
+                    attempt, resp.status_code, resp.headers.get("Retry-After")
+                )
+            attempt += 1
+            _log.warning(
+                "Retrying GET %s in %.1fs (attempt %d/%d): %s",
+                url,
+                wait,
+                attempt,
+                attempts,
+                reason,
+            )
+            time.sleep(wait)
 
     # ------------------------------------------------------------------ #
     # URL discovery
@@ -262,15 +396,7 @@ class WorldBankCommodities:
         if self._url_cache and not force:
             return self._url_cache
 
-        _log.debug("GET %s", _LANDING_PAGE)
-        started = time.monotonic()
-        resp = self.session.get(_LANDING_PAGE, timeout=self.timeout)
-        _log.debug(
-            "HTTP %s for %s in %.2fs",
-            resp.status_code,
-            _LANDING_PAGE,
-            time.monotonic() - started,
-        )
+        resp = self._get(_LANDING_PAGE)
         resp.raise_for_status()
 
         # Sort the matches for determinism: if the page ever lists more than one
@@ -360,13 +486,10 @@ class WorldBankCommodities:
 
         # Cache miss or stale file: download a fresh copy and persist it so the
         # next call (in this or a later process) can reuse it.
+        # Only a successful answer gets past ``raise_for_status``, so a failed
+        # download is never cached.
         url = self._resolve_url(freq)
-        _log.debug("GET %s", url)
-        started = time.monotonic()
-        resp = self.session.get(url, timeout=self.timeout)
-        _log.debug(
-            "HTTP %s for %s in %.2fs", resp.status_code, url, time.monotonic() - started
-        )
+        resp = self._get(url)
         resp.raise_for_status()
         content = resp.content
         _log.info("Downloaded the %s workbook (%d bytes)", key, len(content))

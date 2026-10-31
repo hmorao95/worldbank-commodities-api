@@ -26,6 +26,8 @@ wrapper handles that for you:
 - Parses the awkward multi-row-header sheets into tidy `pandas` DataFrames (long
   or wide), detecting the units row automatically.
 - Caches the raw workbook on disk (24 h TTL) so repeat calls are fast.
+- Retries transient failures (rate limiting, 5xx, dropped connections) with
+  exponential backoff.
 - Exposes commodity metadata (name and unit) and filters by commodity name and
   date range.
 - Cleans the World Bank's "not available" tokens (`…`, `..`) to `NaN`.
@@ -229,6 +231,29 @@ writes any of the shapes:
 
 ```python
 wb.to_parquet("prices.parquet", freq="monthly", tidy=True)
+```
+
+### Retries
+
+The client retries transient failures, for both the landing-page scrape and the
+workbook download: HTTP 429, 500, 502, 503 and 504, connection errors and
+timeouts. It waits about 1s, 2s, 4s and 8s between attempts (jittered by up to
+20%, at most 30s each), or the number of seconds in a `Retry-After` header on a
+429 or 503 (also capped at 30s), for up to five attempts in all. Other 4xx
+answers fail at once. When the retries run out, the same `requests.HTTPError`
+(or connection error) as before is raised. Only successful downloads are
+cached. Each retry is logged at `WARNING` on the `worldbank_commodities` logger:
+
+```text
+Retrying GET https://thedocs.worldbank.org/.../CMO-Historical-Data-Monthly.xlsx in 2.0s (attempt 3/5): HTTP 503
+```
+
+`max_retries` (default 4) sets the number of retries; `0` turns them off. The
+retries are done by the client itself, so they also apply to a `session` you
+pass in; use `max_retries=0` if that session already retries on its own.
+
+```python
+wb = WorldBankCommodities(max_retries=2)  # three attempts at most
 ```
 
 ## Command line

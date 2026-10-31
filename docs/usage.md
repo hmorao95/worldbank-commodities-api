@@ -97,6 +97,19 @@ wb.get_indices(freq="monthly", indices="energy")  # base 2010=100
 wb.describe()  # per-commodity definitions
 ```
 
+## Retries
+
+The page scrape and the workbook download retry HTTP 429, 500, 502, 503 and
+504, connection errors and timeouts, waiting about 1s, 2s, 4s and 8s (jittered,
+at most 30s each) or a numeric `Retry-After` on 429/503, for up to five
+attempts. Other 4xx answers are never retried; exhausted retries raise the same
+error as before. Each retry is logged at `WARNING`. `max_retries=0` turns
+retries off, for example when a `session` you pass in already retries:
+
+```python
+wb = WorldBankCommodities(max_retries=0)
+```
+
 ## Logging
 
 The library logs to the `worldbank_commodities` logger and stays silent until
