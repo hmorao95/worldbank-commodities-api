@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   works), as are the import name (`worldbank_commodities`) and the CLI command
   (`worldbank-commodities`). GitHub redirects the old URLs.
 
+### Fixed
+
+- CLI date bounds given as a bare year (`--start 1990`, `--end 2024`) now
+  filter by that year. Python Fire passes such values as ints, which
+  `pandas.to_datetime` read as nanoseconds since 1970, so the filter kept every
+  row. Every CLI command now hands `--start`/`--end` on as text, and the
+  library also converts its bounds with `str()` before parsing.
+
 ## [0.8.2] - 2026-09-13
 
 ### Added

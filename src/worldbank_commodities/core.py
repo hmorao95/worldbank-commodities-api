@@ -917,9 +917,11 @@ class WorldBankCommodities:
 
         # Apply the inclusive date bounds; either side may be omitted.
         if start is not None:
-            out = out[out["date"] >= pd.to_datetime(start)]
+            # str(): a bare int such as 1961 would otherwise be read as
+            # nanoseconds since the epoch and filter nothing out.
+            out = out[out["date"] >= pd.to_datetime(str(start))]
         if end is not None:
-            out = out[out["date"] <= pd.to_datetime(end)]
+            out = out[out["date"] <= pd.to_datetime(str(end))]
 
         out = out.reset_index(drop=True)
         if not wide:
@@ -1386,6 +1388,25 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
     _log.setLevel(logging.DEBUG if log_file else console_level)
 
 
+def _as_text(value: object) -> str | None:
+    """
+    Return a CLI date bound as text, leaving ``None`` alone.
+
+    Python Fire converts number-like values, so ``--start 1990`` arrives as the
+    int ``1990`` while ``--start 1990-01`` stays a string. The library parses
+    the bounds with ``pandas.to_datetime``, which reads a bare int as
+    nanoseconds since 1970 (and so filters out nothing); passing the text on
+    keeps a bare year meaning that year.
+
+    Args:
+        value (object): The raw value Fire parsed for a ``start``/``end`` flag.
+
+    Returns:
+        str | None: ``None`` if no value was given, otherwise ``str(value)``.
+    """
+    return None if value is None else str(value)
+
+
 class _Cli:
     """
     Command-line facade over :class:`WorldBankCommodities`.
@@ -1533,8 +1554,8 @@ class _Cli:
         frame = self._wb.get_indices(
             freq=freq,
             indices=indices,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1589,8 +1610,8 @@ class _Cli:
                 out,
                 freq=freq,
                 commodities=commodities,
-                start=start,
-                end=end,
+                start=_as_text(start),
+                end=_as_text(end),
                 wide=wide,
                 change=change,
             )
@@ -1598,8 +1619,8 @@ class _Cli:
         frame = self._wb.get_prices(
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1635,8 +1656,8 @@ class _Cli:
             path,
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1672,8 +1693,8 @@ class _Cli:
             path,
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1709,8 +1730,8 @@ class _Cli:
             path,
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1746,8 +1767,8 @@ class _Cli:
             path,
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             wide=wide,
             change=change,
         )
@@ -1776,7 +1797,11 @@ class _Cli:
         """
         path = self._resolve_out(path)
         changed = self._wb.update_csv(
-            path, freq=freq, commodities=commodities, start=start, end=end
+            path,
+            freq=freq,
+            commodities=commodities,
+            start=_as_text(start),
+            end=_as_text(end),
         )
         return f"Wrote {len(changed):,} new/revised rows -> {path}"
 
@@ -1807,8 +1832,8 @@ class _Cli:
             existing,
             freq=freq,
             commodities=commodities,
-            start=start,
-            end=end,
+            start=_as_text(start),
+            end=_as_text(end),
             include_revisions=include_revisions,
         )
         return missing.to_string(index=False)
