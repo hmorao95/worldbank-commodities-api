@@ -1159,6 +1159,18 @@ def test_pyproject_and_citation_versions_agree() -> None:
     assert pyproject == citation
 
 
+def test_distribution_name_matches_repository_and_citation() -> None:
+    """The distribution is ``worldbank-commodities-api``, as are repo and CITATION.
+
+    The import package stays ``worldbank_commodities``; only the name you
+    ``pip install`` changed.
+    """
+    root = Path(__file__).resolve().parents[1]
+    name = _file_version(root / "pyproject.toml", r'^name = "([^"]+)"')
+    title = _file_version(root / "CITATION.cff", r'^title:\s*"([^"]+)"')
+    assert name == title == "worldbank-commodities-api"
+
+
 # --------------------------------------------------------------------------- #
 # Tidy output, polars, incremental updates in the tidy shape
 # --------------------------------------------------------------------------- #
@@ -1257,7 +1269,7 @@ def test_as_polars_missing_dependency(
     # A None entry in sys.modules makes ``import polars`` raise ImportError.
     monkeypatch.setitem(sys.modules, "polars", None)
     with pytest.raises(
-        ImportError, match=r'pip install "worldbank-commodities\[polars\]"'
+        ImportError, match=r'pip install "worldbank-commodities-api\[polars\]"'
     ):
         client.get_prices("monthly", as_polars=True)
 

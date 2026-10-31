@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using these metadata."
-title: "worldbank-commodities"
+title: "worldbank-commodities-api"
 abstract: >-
   A small Python wrapper to extract World Bank "Pink Sheet" (Commodity Markets)
   commodity price data — crude oil, natural gas, coal, metals, fertilizers and
@@ -17,7 +17,7 @@ repository-code: "https://github.com/hmorao95/worldbank-commodities-api"
 url: "https://github.com/hmorao95/worldbank-commodities-api"
 identifiers:
   - type: url
-    value: "https://pypi.org/project/worldbank-commodities/"
+    value: "https://pypi.org/project/worldbank-commodities-api/"
     description: "The package on the Python Package Index (PyPI)."
 keywords:
   - world-bank

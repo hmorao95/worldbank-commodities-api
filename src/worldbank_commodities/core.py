@@ -1637,7 +1637,7 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
     except ImportError as exc:
         msg = (
             "polars is not installed; install it with "
-            'pip install "worldbank-commodities[polars]"'
+            'pip install "worldbank-commodities-api[polars]"'
         )
         raise ImportError(msg) from exc
     if isinstance(frame.index, pd.DatetimeIndex):

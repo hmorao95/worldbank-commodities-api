@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   blank), sorted by name then date. The default output is unchanged.
 - Opt-in polars output: `as_polars=True` on `get_prices`/`get_indices` returns a
   `polars.DataFrame`, with `@overload`ed return types. polars is an optional
-  extra: `pip install "worldbank-commodities[polars]"`.
+  extra: `pip install "worldbank-commodities-api[polars]"`.
 
 - Logging: the library now logs to the `worldbank_commodities` logger (silent by
   default via a `NullHandler`). The landing-page scrape and workbook downloads
@@ -46,10 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   is built rather than at import.
 - Renamed the GitHub repository from `worldbank-commodities` to
   `worldbank-commodities-api`; the project URLs, citation metadata, CI badge,
-  clone instructions and changelog links now point to the new name. The
-  distribution name is unchanged (`pip install worldbank-commodities` still
-  works), as are the import name (`worldbank_commodities`) and the CLI command
-  (`worldbank-commodities`). GitHub redirects the old URLs.
+  clone instructions and changelog links now point to the new name. GitHub
+  redirects the old URLs.
+- Renamed the distribution from `worldbank-commodities` to
+  `worldbank-commodities-api`, matching the repository:
+  `pip install worldbank-commodities-api` (and
+  `pip install "worldbank-commodities-api[polars]"`). The import name
+  (`worldbank_commodities`) and the CLI command (`worldbank-commodities`) are
+  unchanged, so no code changes are needed. Releases up to 0.8.2 stay on PyPI
+  as `worldbank-commodities`; later releases are published as
+  `worldbank-commodities-api` only, so switch the install name to keep getting
+  updates. The README, CITATION, docs badges and Read the Docs URL use the new
+  name.
 
 ### Fixed
 

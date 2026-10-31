@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`worldbank-commodities` is a small, typed Python wrapper that extracts World Bank
+`worldbank-commodities-api` is a small, typed Python wrapper that extracts World Bank
 "Pink Sheet" (Commodity Markets) price data. It scrapes the current workbook
 URLs, parses the awkward multi-row-header Excel sheets into tidy pandas
 DataFrames, and exposes prices, indices, descriptions, incremental updates and

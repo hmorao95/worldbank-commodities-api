@@ -61,7 +61,7 @@ wb.get_prices(freq="monthly", commodities="crude oil", tidy=True)
 wb.get_prices(freq="monthly", tidy=True, as_polars=True)  # polars.DataFrame
 ```
 
-`as_polars=True` needs the optional extra: `pip install "worldbank-commodities[polars]"`.
+`as_polars=True` needs the optional extra: `pip install "worldbank-commodities-api[polars]"`.
 
 ## Percentage changes
 

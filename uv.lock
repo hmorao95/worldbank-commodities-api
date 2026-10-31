@@ -1625,7 +1625,7 @@ wheels = [
 ]
 
 [[package]]
-name = "worldbank-commodities"
+name = "worldbank-commodities-api"
 version = "0.8.2"
 source = { editable = "." }
 default-groups = ["dev", "typing"]

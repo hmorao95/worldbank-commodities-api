@@ -1,4 +1,4 @@
-# worldbank-commodities
+# worldbank-commodities-api
 
 A small, typed Python wrapper around the World Bank "Pink Sheet" (Commodity
 Markets) price data. It discovers the current workbook URLs (which change every
@@ -8,7 +8,7 @@ month), parses the awkward multi-row-header Excel sheets, and returns tidy
 ## Install
 
 ```bash
-pip install worldbank-commodities
+pip install worldbank-commodities-api
 ```
 
 ## Quick example

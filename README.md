@@ -1,7 +1,7 @@
-# worldbank-commodities
+# worldbank-commodities-api
 
-[![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
-[![Docs](https://readthedocs.org/projects/worldbank-commodities/badge/?version=latest)](https://worldbank-commodities.readthedocs.io/)
+[![PyPI](https://img.shields.io/pypi/v/worldbank-commodities-api.svg)](https://pypi.org/project/worldbank-commodities-api/)
+[![Docs](https://readthedocs.org/projects/worldbank-commodities-api/badge/?version=latest)](https://worldbank-commodities-api.readthedocs.io/)
 [![CI](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -34,7 +34,7 @@ wrapper handles that for you:
 
 No API key required; the data is public.
 
-Full documentation: <https://worldbank-commodities.readthedocs.io/>.
+Full documentation: <https://worldbank-commodities-api.readthedocs.io/>.
 
 ## Coverage
 
@@ -129,7 +129,7 @@ the monthly frequency (in both long and wide output).
 To install the library into your own Python environment instead, use pip:
 
 ```bash
-pip install worldbank-commodities
+pip install worldbank-commodities-api
 ```
 
 Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
@@ -231,7 +231,7 @@ Pass `as_polars=True` (with or without `tidy`) to get a
 column. polars is an optional extra:
 
 ```bash
-pip install "worldbank-commodities[polars]"
+pip install "worldbank-commodities-api[polars]"
 ```
 
 ```python
@@ -551,8 +551,8 @@ for per-version notes.
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *worldbank-commodities* (v0.8.2) [Software].
-> https://pypi.org/project/worldbank-commodities/
+> Morão, H. (2026). *worldbank-commodities-api* (v0.8.2) [Software].
+> https://pypi.org/project/worldbank-commodities-api/
 
 Please also credit the underlying data source, the World Bank Commodity Price
 Data (The Pink Sheet).
