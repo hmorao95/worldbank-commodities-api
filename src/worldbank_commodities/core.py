@@ -50,6 +50,7 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 )
 
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
+import logging  # Reports downloads, cache hits and parsing progress.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
 import sys  # Writes clean CLI error messages to stderr.
 import time  # Compares the cache file's mtime against the freshness TTL.
@@ -90,6 +91,19 @@ _USER_AGENT = (
 # and as a mojibake replacement byte, depending on the workbook's encoding, so
 # both are listed here.
 _NA_TOKENS = {"", "..", "...", "…", "�", "n/a", "na", "-"}
+
+# The package logger. As a library it only emits records; the NullHandler keeps
+# them silent until an application (or the CLI, see ``_configure_logging``)
+# attaches a handler, e.g. ``logging.getLogger("worldbank_commodities").setLevel("DEBUG")``.
+_log = logging.getLogger("worldbank_commodities")
+_log.addHandler(logging.NullHandler())
+
+# Levels accepted by the CLI's ``--log-level`` flag.
+_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
+# Marks the handlers the CLI installs, so reconfiguring replaces them instead of
+# stacking duplicates.
+_CLI_HANDLER_FLAG = "_worldbank_commodities_cli_handler"
 
 
 @dataclass(frozen=True)
@@ -245,7 +259,15 @@ class WorldBankCommodities:
         if self._url_cache and not force:
             return self._url_cache
 
+        _log.debug("GET %s", _LANDING_PAGE)
+        started = time.monotonic()
         resp = self.session.get(_LANDING_PAGE, timeout=self.timeout)
+        _log.debug(
+            "HTTP %s for %s in %.2fs",
+            resp.status_code,
+            _LANDING_PAGE,
+            time.monotonic() - started,
+        )
         resp.raise_for_status()
 
         # Sort the matches for determinism: if the page ever lists more than one
@@ -273,6 +295,7 @@ class WorldBankCommodities:
                 f"{_LANDING_PAGE}. The page layout may have changed."
             )
             raise RuntimeError(msg)
+        _log.debug("Discovered workbook URLs: %s", urls)
         self._url_cache = urls
         return urls
 
@@ -328,14 +351,22 @@ class WorldBankCommodities:
         if cache_file and cache_file.exists():
             age = time.time() - cache_file.stat().st_mtime
             if age < self.cache_ttl_seconds:
+                _log.debug("Cache hit: %s (age %.0fs)", cache_file.name, age)
                 return cache_file.read_bytes()
+            _log.debug("Cache expired: %s (age %.0fs)", cache_file.name, age)
 
         # Cache miss or stale file: download a fresh copy and persist it so the
         # next call (in this or a later process) can reuse it.
         url = self._resolve_url(freq)
+        _log.debug("GET %s", url)
+        started = time.monotonic()
         resp = self.session.get(url, timeout=self.timeout)
+        _log.debug(
+            "HTTP %s for %s in %.2fs", resp.status_code, url, time.monotonic() - started
+        )
         resp.raise_for_status()
         content = resp.content
+        _log.info("Downloaded the %s workbook (%d bytes)", key, len(content))
         if cache_file:
             cache_file.write_bytes(content)
         return content
@@ -446,6 +477,7 @@ class WorldBankCommodities:
         # Fast path: this (kind, freq) has already been parsed in this process.
         cache_key = f"{kind}:{freq}"
         if cache_key in self._frame_cache:
+            _log.debug("Reusing parsed %s %s from memory", freq, kind)
             return self._frame_cache[cache_key], self._meta_cache[cache_key]
 
         sheets = self._INDEX_SHEETS if kind == "indices" else self._SHEETS
@@ -473,6 +505,10 @@ class WorldBankCommodities:
         data = raw.iloc[data_row:]
         period = self._parse_period(data.iloc[:, 0], freq)
         long = self._assemble_long(data, period, series, value_cols, freq)
+
+        _log.info(
+            "Parsed %d rows of %d series from sheet %r", len(long), len(series), sheet
+        )
 
         # Memoise both the frame and the metadata for subsequent calls.
         self._frame_cache[cache_key] = long
@@ -1038,9 +1074,11 @@ class WorldBankCommodities:
         fresh = self.get_prices(
             freq=freq, commodities=commodities, start=start, end=end, wide=False
         )
-        return self._select_new(
+        new = self._select_new(
             fresh, existing_long, include_revisions=include_revisions
         )
+        _log.info("%d new/revised rows versus the existing extract", len(new))
+        return new
 
     def update_csv(
         self,
@@ -1089,6 +1127,7 @@ class WorldBankCommodities:
         # it (every row is "new").
         if not path.exists():
             fresh.to_csv(path, index=False)
+            _log.info("Created %s with %d rows", path, len(fresh))
             return fresh
 
         # Load the prior history (this also guards against a wrong-shaped file)
@@ -1096,7 +1135,9 @@ class WorldBankCommodities:
         existing = self._coerce_long(path)
         changed = self._select_new(fresh, existing)
         if changed.empty:
-            return changed  # already up to date; leave the file untouched
+            # Already up to date; leave the file untouched.
+            _log.info("%s is already up to date", path)
+            return changed
 
         # Upsert: concatenate old and fresh, then keep the fresh row wherever a
         # key collides (``keep="last"``) so revised values overwrite stale ones
@@ -1108,6 +1149,12 @@ class WorldBankCommodities:
             .reset_index(drop=True)
         )
         combined.to_csv(path, index=False)
+        _log.info(
+            "Upserted %d new/revised rows into %s (%d rows total)",
+            len(changed),
+            path,
+            len(combined),
+        )
         return changed
 
     def to_csv(self, path: str | Path, **kwargs: Any) -> Path:
@@ -1130,6 +1177,7 @@ class WorldBankCommodities:
         # Only wide frames carry a meaningful (date) index worth writing out; the
         # long form uses a throwaway RangeIndex that should not be persisted.
         frame.to_csv(path, index=bool(kwargs.get("wide")))
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return path
 
     def to_excel(self, path: str | Path, **kwargs: Any) -> Path:
@@ -1162,6 +1210,7 @@ class WorldBankCommodities:
         # Mirror to_csv: keep the date index only for the wide layout, and put the
         # data on a clearly-named sheet.
         frame.to_excel(path, index=wide, sheet_name="prices")
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return path
 
     def to_parquet(self, path: str | Path, **kwargs: Any) -> Path:
@@ -1184,6 +1233,7 @@ class WorldBankCommodities:
         path = Path(path)
         # Wide keeps the date index; long uses a throwaway RangeIndex.
         frame.to_parquet(path, index=bool(kwargs.get("wide")))
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return path
 
     def to_json(self, path: str | Path, **kwargs: Any) -> Path:
@@ -1208,6 +1258,7 @@ class WorldBankCommodities:
         if kwargs.get("wide"):
             frame = frame.reset_index()
         frame.to_json(path, orient="records", date_format="iso", indent=2)
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return path
 
 
@@ -1241,6 +1292,100 @@ def _to_numeric(col: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------------- #
 # CLI
 # ---------------------------------------------------------------------- #
+class _PlainFormatter(logging.Formatter):
+    """
+    A file formatter that always renders tracebacks without color.
+
+    ``logging`` caches a record's formatted traceback in ``exc_text`` for the
+    next handler. The colored console formatter (on Python 3.13+) renders it
+    with ANSI color codes, which would then leak into the log file; this
+    formatter ignores the cache and formats the traceback itself.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        """
+        Format a record, re-rendering any traceback as plain text.
+
+        Args:
+            record (logging.LogRecord): The record to format.
+
+        Returns:
+            str: The formatted line(s).
+        """
+        cached, record.exc_text = record.exc_text, None
+        try:
+            return super().format(record)
+        finally:
+            record.exc_text = cached
+
+
+def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
+    """
+    Attach the CLI's console (and optional file) handlers to the package logger.
+
+    Only the command line calls this; the library itself never configures
+    logging. The console handler writes colored records to stderr, so stdout
+    keeps only the command's output and can still be piped. The file handler,
+    when requested, appends every record down to DEBUG with full timestamps,
+    whatever the console level. Calling it again replaces the handlers it added
+    earlier rather than stacking duplicates.
+
+    Args:
+        level (str): Console threshold, one of ``DEBUG``, ``INFO``, ``WARNING``
+            or ``ERROR`` (case-insensitive).
+        log_file (str | None): Path of a log file to append to, or ``None`` for
+            console logging only.
+
+    Raises:
+        ValueError: If ``level`` is not one of the accepted names.
+    """
+    # Imported lazily, like fire: only the CLI needs colored output.
+    import colorlog
+
+    name = level.upper()
+    if name not in _LOG_LEVELS:
+        msg = f"log_level must be one of {', '.join(_LOG_LEVELS)}, got {level!r}."
+        raise ValueError(msg)
+    console_level = getattr(logging, name)
+
+    # Drop the handlers a previous call installed, keep anything else.
+    for handler in list(_log.handlers):
+        if getattr(handler, _CLI_HANDLER_FLAG, False):
+            _log.removeHandler(handler)
+            handler.close()
+
+    console = colorlog.StreamHandler(sys.stderr)
+    console.setLevel(console_level)
+    console.setFormatter(
+        colorlog.ColoredFormatter(
+            "%(log_color)s%(asctime)s - %(levelname)s%(reset)s %(message)s",
+            datefmt="%H:%M:%S",
+            log_colors={
+                "DEBUG": "cyan",
+                "INFO": "green",
+                "WARNING": "yellow",
+                "ERROR": "red",
+                "CRITICAL": "red,bg_white",
+            },
+        )
+    )
+    handlers: list[logging.Handler] = [console]
+
+    if log_file:
+        file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(
+            _PlainFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+        )
+        handlers.append(file_handler)
+
+    for handler in handlers:
+        setattr(handler, _CLI_HANDLER_FLAG, True)
+        _log.addHandler(handler)
+    # The logger must pass the most verbose level any handler wants.
+    _log.setLevel(logging.DEBUG if log_file else console_level)
+
+
 class _Cli:
     """
     Command-line facade over :class:`WorldBankCommodities`.
@@ -1251,14 +1396,25 @@ class _Cli:
     return display-ready text (a formatted table or a status line) rather than
     raw DataFrames, because Fire would otherwise introspect a returned DataFrame
     and print its attributes instead of the data.
+
+    The constructor's parameters become global flags, accepted with any
+    command: ``--log-level`` and ``--log-file``.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Initialise the facade with a default :class:`WorldBankCommodities`.
+        Set up CLI logging and a default :class:`WorldBankCommodities`.
 
         Tests replace the ``_wb`` attribute with a network-mocked client.
+
+        Args:
+            log_level (str): Console log threshold: ``DEBUG``, ``INFO``,
+                ``WARNING`` (default, quiet) or ``ERROR``. Log lines go to
+                stderr, so command output on stdout stays clean.
+            log_file (str | None): Append a full DEBUG log with timestamps to
+                this file. A bare filename is written into ``outputs/``.
         """
+        _configure_logging(log_level, self._resolve_out(log_file) if log_file else None)
         self._wb = WorldBankCommodities()
 
     def list_commodities(self, freq: str = "monthly") -> str:
@@ -1347,6 +1503,7 @@ class _Cli:
             records.to_json(out, orient="records", date_format="iso", indent=2)
         else:
             frame.to_csv(out, index=wide)
+        _log.info("Wrote %d rows to %s", len(frame), out)
 
     def get_indices(
         self,
@@ -1685,7 +1842,9 @@ def main() -> None:
     except (ValueError, RuntimeError) as exc:
         # Turn expected, user-facing errors (an unknown commodity or frequency,
         # a changed page layout, a malformed CSV) into a concise message rather
-        # than dumping a full Python traceback on the user.
+        # than dumping a full Python traceback on the user. The traceback still
+        # goes to the log (shown with --log-level DEBUG, always in --log-file).
+        _log.debug("Command failed", exc_info=True)
         print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print]
         raise SystemExit(1) from exc
 

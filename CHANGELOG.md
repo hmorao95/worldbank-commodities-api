@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Logging: the library now logs to the `worldbank_commodities` logger (silent by
+  default via a `NullHandler`). The landing-page scrape and workbook downloads
+  (URL, status, timing) and cache hits and expiries are logged at DEBUG; a
+  summary per download, parsed sheet, export and incremental update at INFO.
+- CLI flags `--log-level` (colored console output on stderr, via `colorlog`) and
+  `--log-file` (appends a full DEBUG log with timestamps), accepted with any
+  command. On a failed command the traceback goes to the log.
+
 ### Changed
 
 - Renamed the GitHub repository from `worldbank-commodities` to

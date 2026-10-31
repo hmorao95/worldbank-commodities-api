@@ -281,6 +281,8 @@ folder; pass a path with a directory to write elsewhere.
 | `--wide` | flag | One column per commodity indexed by date (plus a leading `mdates` column for monthly). Default is long: one row per observation. |
 | `--change` | `mom`, `yoy` | Return percentage changes instead of levels: month-over-month, or year-over-year (12 months for monthly, 1 step for annual). |
 | `--include-revisions` | flag (default on) | For `new-observations`: also return values the World Bank has since revised, not only unseen rows. |
+| `--log-level` | `debug`, `info`, `warning`, `error` | Console log threshold (default `warning`); log lines go to stderr. Works with any command. |
+| `--log-file` | path | Append a full DEBUG log with timestamps (a bare name goes to `outputs/`). Works with any command. |
 
 ### Python API
 
@@ -360,6 +362,36 @@ wb.new_observations(full[full["commodity"] != "Gold"], freq="monthly")
 # Accepts a CSV path too, not just a DataFrame
 wb.new_observations("commodities_monthly.csv", freq="monthly")
 ```
+
+## Logging
+
+The library logs to the `worldbank_commodities` logger and stays silent until
+you attach a handler. The landing-page scrape and each workbook download (URL,
+HTTP status, timing) and every cache hit or expiry go out at `DEBUG`; one
+summary line per download, parsed sheet, export or incremental update goes out
+at `INFO`. The World Bank files need no key, so there is nothing to redact.
+
+```python
+import logging
+
+logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("worldbank_commodities").setLevel(logging.INFO)
+```
+
+On the command line, two flags work with any command (before or after it):
+
+```bash
+# Colored log lines on stderr; stdout keeps only the command's output
+worldbank-commodities get-prices --commodities "Crude oil, Brent" --log-level info
+
+# Also append a full DEBUG log with timestamps (bare names go to outputs/)
+worldbank-commodities update-csv prices.csv --freq monthly --log-file wb.log
+```
+
+`--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
+CLI quiet) or `error`. When a command fails, the short error is printed as before
+and the full traceback goes to the log (visible with `--log-level debug`, always
+kept in `--log-file`).
 
 ## Development
 
