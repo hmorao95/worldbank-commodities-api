@@ -398,6 +398,51 @@ def test_get_prices_date_bounds(client: WorldBankCommodities) -> None:
     assert frame["date"].unique().tolist() == [pd.Timestamp("1960-02-01")]
 
 
+@pytest.mark.parametrize(
+    ("end", "months"),
+    [
+        ("1960", [1, 2, 3]),
+        ("1960-Q1", [1, 2, 3]),
+        ("1960q1", [1, 2, 3]),
+        ("1960-02", [1, 2]),
+        ("1960-02-01", [1, 2]),
+        ("1960-01-31", [1]),
+    ],
+)
+def test_get_prices_end_covers_whole_period(
+    client: WorldBankCommodities, end: str, months: list[int]
+) -> None:
+    """A year, quarter or month ``end`` keeps the whole period; a day itself."""
+    frame = client.get_prices("monthly", end=end)
+    assert sorted(frame["date"].dt.month.unique()) == months
+
+
+def test_get_prices_start_is_period_start(client: WorldBankCommodities) -> None:
+    """A coarse ``start`` still begins on the first day of its period."""
+    for start in ("1960", "1960-Q1", "1960-01", "1960-01-01"):
+        frame = client.get_prices("monthly", start=start)
+        assert sorted(frame["date"].dt.month.unique()) == [1, 2, 3]
+    frame = client.get_prices("monthly", start="1960-02-02")
+    assert sorted(frame["date"].dt.month.unique()) == [3]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2005", "2005-12-31"),
+        (2005, "2005-12-31"),
+        ("2005-06", "2005-06-30"),
+        ("2004-02", "2004-02-29"),
+        ("2005-Q2", "2005-06-30"),
+        ("2005Q4", "2005-12-31"),
+        ("2005-06-15", "2005-06-15"),
+    ],
+)
+def test_period_end(value: object, expected: str) -> None:
+    """``_period_end`` returns midnight of the period's last day."""
+    assert wbc._period_end(value) == pd.Timestamp(expected)
+
+
 def test_get_prices_unknown_freq_raises(client: WorldBankCommodities) -> None:
     """An unsupported frequency raises ``ValueError``."""
     with pytest.raises(ValueError, match="Unknown freq"):
@@ -772,6 +817,15 @@ def test_cli_bare_year_bounds_filter_by_year(cli: wbc._Cli) -> None:
     assert "1961" in out
     assert "1960" not in out
     assert "1962" not in out
+
+
+def test_cli_bare_year_end_covers_whole_year(cli: wbc._Cli) -> None:
+    """``--end 1960`` (an int from Fire) keeps every month of 1960."""
+    out = fire.Fire(
+        cli, command=["get_prices", "--freq", "monthly", "--end", "1960", "--tidy"]
+    )
+    for month in ("1960-01-01", "1960-02-01", "1960-03-01"):
+        assert month in out
 
 
 @pytest.mark.parametrize(
