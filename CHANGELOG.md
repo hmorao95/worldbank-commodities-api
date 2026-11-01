@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   distribution name is unchanged (`pip install worldbank-commodities` still
   works), as are the import name (`worldbank_commodities`) and the CLI command
   (`worldbank-commodities`). GitHub redirects the old URLs.
+- CI fails when test coverage drops below 93%: `fail_under = 93` in
+  `[tool.coverage.report]`, which `uv run pytest` enforces (coverage was
+  95.96% when the threshold was set).
 
 ### Fixed
 
