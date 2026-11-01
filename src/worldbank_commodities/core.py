@@ -141,6 +141,12 @@ _RETRY_ERRORS = (
 # converted to NaN. The ellipsis shows up both as the proper Unicode character
 # and as a mojibake replacement byte, depending on the workbook's encoding, so
 # both are listed here.
+# Coarse end bounds read as whole periods by _period_end: "2005", "2005-06",
+# "2005-Q2" (also "2005Q2").
+_PERIOD_RE = re.compile(
+    r"(?P<year>\d{4})(?:-(?P<month>0[1-9]|1[0-2])|-?[Qq](?P<quarter>[1-4]))?"
+)
+
 _NA_TOKENS = {"", "..", "...", "…", "�", "n/a", "na", "-"}
 
 # The package logger. As a library it only emits records; the NullHandler keeps
@@ -195,6 +201,37 @@ def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> fl
         if seconds >= 0:  # also False for NaN
             return min(seconds, _RETRY_MAX_WAIT)
     return min(_RETRY_BACKOFF * 2.0 ** (attempt - 1) * _jitter(), _RETRY_MAX_WAIT)
+
+
+def _period_end(value: object) -> pd.Timestamp:
+    """
+    Return the last day of the period an inclusive ``end`` bound names.
+
+    A bound is a period: ``"2005"`` runs through 2005-12-31, ``"2005-06"``
+    through 2005-06-30 and ``"2005-Q2"`` (or ``"2005Q2"``) through 2005-06-30.
+    Anything else (a day such as ``"2005-06-15"``, or another format pandas
+    understands) is parsed by :func:`pandas.to_datetime` and kept as is. A start
+    bound needs no helper: pandas already reads ``"2005"`` as its first day.
+
+    Args:
+        value (object): The bound; a bare int such as ``2005`` (as python-fire
+            passes it) is read as text, i.e. as that year.
+
+    Returns:
+        pd.Timestamp: Midnight of the period's last day.
+    """
+    text = str(value).strip()
+    match = _PERIOD_RE.fullmatch(text)
+    if match is None:
+        return pd.Timestamp(pd.to_datetime(text))
+    if match["quarter"]:
+        freq = "Q"
+    elif match["month"]:
+        freq = "M"
+    else:
+        freq = "Y"
+    period = pd.Period(text.upper().replace("-Q", "Q"), freq=freq)
+    return period.end_time.normalize()
 
 
 @dataclass(frozen=True)
@@ -978,7 +1015,8 @@ class WorldBankCommodities:
             start (str | None): Inclusive lower date bound in any format pandas
                 understands (e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``).
             end (str | None): Inclusive upper date bound, same accepted formats
-                as ``start``.
+                as ``start``; a year, quarter or month covers the whole period
+                (``"2000"`` runs through December 2000).
             wide (bool): If ``True``, return a wide table indexed by date with
                 one column per commodity (plus a leading ``mdates`` column for
                 the monthly frequency). Otherwise return a tidy long table with
@@ -1199,7 +1237,8 @@ class WorldBankCommodities:
             # nanoseconds since the epoch and filter nothing out.
             out = out[out["date"] >= pd.to_datetime(str(start))]
         if end is not None:
-            out = out[out["date"] <= pd.to_datetime(str(end))]
+            # A year, quarter or month end covers the whole period.
+            out = out[out["date"] <= _period_end(end)]
 
         out = out.reset_index(drop=True)
         if not wide:

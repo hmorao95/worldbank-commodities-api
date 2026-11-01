@@ -181,7 +181,11 @@ What the options mean:
 - `commodities` filters by name. Matching is case-insensitive and matches on any
   part of the name, so `commodities=["crude oil"]` returns all four crude-oil
   series. Leave it out to get everything.
-- `start` and `end` limit the date range, for example `start="2000-01"`.
+- `start` and `end` limit the date range, for example `start="2000-01"`. Both
+  are inclusive and read as periods: a year, quarter or month `start` begins on
+  the period's first day, and the same `end` covers the whole period, so
+  `start="2000", end="2000"` is all twelve months of 2000 and `end="2000-Q2"`
+  runs through June. A day (`"2000-06-15"`) is that day.
 - `wide=False` (the default) gives one row per observation, which is easy to
   filter and plot. `wide=True` gives one column per commodity, which is handy
   for a side-by-side spreadsheet. Run `wb.list_commodities()` to see the exact
@@ -365,7 +369,7 @@ folder; pass a path with a directory to write elsewhere.
 |---|---|---|
 | `--freq` | `monthly` (default), `annual`, `annual_real` | Dataset: nominal monthly, nominal annual, or real (deflated) annual. |
 | `--commodities` | name or list of names | Case-insensitive substring filter. Omit for all. A single name is a plain string; several use a list (see Windows quoting above). |
-| `--start`, `--end` | e.g. `2000-01`, `2000` | Inclusive date bounds. |
+| `--start`, `--end` | e.g. `2000-01`, `2000`, `2000-Q2` | Inclusive date bounds; a year, quarter or month `--end` covers the whole period. |
 | `--wide` | flag | One column per commodity indexed by date (plus a leading `mdates` column for monthly). Default is long: one row per observation. |
 | `--change` | `mom`, `yoy` | Return percentage changes instead of levels: month-over-month, or year-over-year (12 months for monthly, 1 step for annual). |
 | `--tidy` | flag | Use the [tidy shape](#tidy-output) (`date`, series name, `value`, `unit`). |
