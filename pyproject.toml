@@ -30,7 +30,6 @@ worldbank-commodities = "worldbank_commodities.core:main"
 
 [dependency-groups]
 dev = [
-    "pre-commit>=3.6",
     "ruff>=0.4.8",
     "mypy>=1.8",
     "codespell>=2.2.6",
