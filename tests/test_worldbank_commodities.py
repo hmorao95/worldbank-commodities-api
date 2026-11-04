@@ -538,6 +538,95 @@ def test_get_prices_change_mom(client: WorldBankCommodities) -> None:
     assert set(frame["unit"]) == {"%"}
 
 
+def _gap_client(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gap: int
+) -> WorldBankCommodities:
+    """Return a client whose Brent series has one missing period.
+
+    Monthly data run 1960M01-1961M04 and annual data 1960-1964, with Brent at
+    ``10 + i`` for the ``i``-th period except period ``gap``, which holds the
+    ``…`` NA token and so is dropped from the long table.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Used to stub the workbook download.
+        tmp_path (Path): Isolated cache directory.
+        gap (int): Zero-based position of the missing Brent period.
+
+    Returns:
+        WorldBankCommodities: The client wired to the gapped workbooks.
+    """
+
+    def _gapped(sheet_name: str, periods: list[str]) -> bytes:
+        rows = _price_rows(periods)
+        rows[6 + gap][1] = "…"  # data start after the six header rows
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            pd.DataFrame(rows).to_excel(
+                writer, sheet_name=sheet_name, header=False, index=False
+            )
+        return buffer.getvalue()
+
+    monthly = _gapped(
+        "Monthly Prices",
+        [f"1960M{m:02d}" for m in range(1, 13)]
+        + ["1961M01", "1961M02", "1961M03", "1961M04"],
+    )
+    annual = _gapped("Annual Prices (Nominal)", [str(y) for y in range(1960, 1965)])
+
+    def _fake_download(self: WorldBankCommodities, freq: str) -> bytes:
+        return annual if freq.startswith("annual") else monthly
+
+    monkeypatch.setattr(WorldBankCommodities, "_download_workbook", _fake_download)
+    return WorldBankCommodities(cache_dir=tmp_path)
+
+
+def test_get_prices_change_mom_skips_gap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A month whose previous month is missing gets no mom change."""
+    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1960-03 missing
+    frame = client.get_prices("monthly", commodities="Brent", change="mom")
+    dates = set(frame["date"])
+    # April's prior (March) is missing, so April must not be compared to Feb.
+    assert pd.Timestamp("1960-04-01") not in dates
+    assert pd.Timestamp("1960-02-01") in dates
+    may = frame.loc[frame["date"] == pd.Timestamp("1960-05-01"), "price"]
+    assert may.item() == pytest.approx((14 / 13 - 1) * 100)
+    # The wide shape (gas fills the row) shows the gap as NaN.
+    wide = client.get_prices("monthly", change="mom", wide=True)
+    assert pd.isna(wide.loc[pd.Timestamp("1960-04-01"), "Crude oil, Brent"])
+    assert wide.loc[pd.Timestamp("1960-04-01"), "Natural gas, Europe"] == pytest.approx(
+        (4 / 3 - 1) * 100
+    )
+
+
+def test_get_prices_change_yoy_matches_same_month(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Monthly yoy compares with the same month a year earlier, across a gap."""
+    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1960-03 missing
+    frame = client.get_prices("monthly", commodities="Brent", change="yoy")
+    by_date = frame.set_index("date")["price"]
+    # Feb 1961 (23) against Feb 1960 (11), not against Jan 1960.
+    assert by_date[pd.Timestamp("1961-02-01")] == pytest.approx((23 / 11 - 1) * 100)
+    # March 1960 is missing, so March 1961 has no yoy change.
+    assert pd.Timestamp("1961-03-01") not in by_date.index
+    assert by_date[pd.Timestamp("1961-04-01")] == pytest.approx((25 / 13 - 1) * 100)
+
+
+@pytest.mark.parametrize("change", ["mom", "yoy"])
+def test_get_prices_change_annual_skips_gap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: str
+) -> None:
+    """An annual change after a missing year is not taken against an older year."""
+    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1962 missing
+    frame = client.get_prices("annual", commodities="Brent", change=change)
+    by_date = frame.set_index("date")["price"]
+    assert pd.Timestamp("1963-01-01") not in by_date.index
+    assert by_date[pd.Timestamp("1961-01-01")] == pytest.approx(10.0)
+    assert by_date[pd.Timestamp("1964-01-01")] == pytest.approx((14 / 13 - 1) * 100)
+
+
 def test_get_prices_change_invalid_raises(client: WorldBankCommodities) -> None:
     """An unknown ``change`` value raises ``ValueError``."""
     with pytest.raises(ValueError, match="Unknown change"):
