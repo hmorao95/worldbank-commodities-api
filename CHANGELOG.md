@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `change="mom"` and `change="yoy"` no longer compare across gaps in a series.
+  The change was taken against the previous row after missing prices had been
+  dropped, so after a gap it used the wrong period: Sawnwood, Cameroon showed
+  an annual change of +126% for 1980, against 1970. Each change is now taken
+  against the period one month (monthly `mom`) or one year (`yoy`, and all
+  annual changes) earlier, and a period whose prior is missing gets no change,
+  like the first period of a series. Series without gaps are unaffected.
+
 ## [0.9.1] - 2026-11-04
 
 ### Changed

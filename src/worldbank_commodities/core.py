@@ -1024,7 +1024,8 @@ class WorldBankCommodities:
                 the monthly frequency).
             change (str | None): Return percentage changes instead of levels.
                 ``"mom"`` is the period-over-period change; ``"yoy"`` is the
-                year-over-year change (12 periods for monthly, 1 for annual).
+                year-over-year change (12 months for monthly, 1 year for annual).
+                A period whose prior period is missing gets no change.
                 ``None`` (default) returns price levels.
             tidy (bool): Return a standard long shape instead: exactly
                 ``date``, ``commodity`` (the workbook's series name, which is
@@ -1220,14 +1221,26 @@ class WorldBankCommodities:
                     f"Unknown change {change!r}. Choose from {sorted(allowed)} or None."
                 )
                 raise ValueError(msg)
-            # Year-over-year spans 12 months of monthly data, 1 step of annual.
-            periods = 1 if change == "mom" else (12 if freq == "monthly" else 1)
-            out = out.sort_values(["commodity", "date"])
-            out["price"] = (
-                out.groupby("commodity")["price"].pct_change(periods, fill_method=None)
-                * 100
+            # Compare with the calendar period one step back: a month for monthly
+            # "mom", a year otherwise (yoy, and every annual change). Matching on
+            # the date, not the row position, matters because missing prices are
+            # dropped: across a gap the previous row is not the previous period.
+            step = (
+                pd.DateOffset(months=1)
+                if change == "mom" and freq == "monthly"
+                else pd.DateOffset(years=1)
             )
-            # The leading period(s) of each series have no prior to compare to.
+            prior = out[["commodity", "date", "price"]].rename(
+                columns={"price": "_prior"}
+            )
+            prior["date"] += step
+            out = out.sort_values(["commodity", "date"]).merge(
+                prior, on=["commodity", "date"], how="left"
+            )
+            out["price"] = (out["price"] / out["_prior"] - 1) * 100
+            out = out.drop(columns="_prior")
+            # The leading period(s) of each series, and any period whose prior
+            # is missing, have nothing to compare to.
             out = out.dropna(subset=["price"])
             out["unit"] = "%"
 
