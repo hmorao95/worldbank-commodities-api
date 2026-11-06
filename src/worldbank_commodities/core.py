@@ -50,6 +50,7 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 )
 
 import enum  # Defines the DEFAULT_CACHE_DIR sentinel.
+import inspect  # Finds the CLI's boolean and name parameters.
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import logging  # Reports downloads, cache hits and parsing progress.
 import random  # Jitters the retry backoff so clients do not retry in lockstep.
@@ -1009,9 +1010,10 @@ class WorldBankCommodities:
                 ``"annual_real"`` (inflation-adjusted).
             commodities (str | Iterable[str] | None): Commodity name(s) to keep
                 (see :meth:`list_commodities`). A single name may be passed as a
-                plain string. Matching is case-insensitive and substring-based,
-                so ``"crude oil"`` returns all four crude-oil series. ``None``
-                returns every commodity.
+                plain string. Matching is case-insensitive. A full series name
+                keeps just that series (``"Tin"`` is not also Platinum); any
+                other term matches as a substring, so ``"crude oil"`` returns
+                all four crude-oil series. ``None`` returns every commodity.
             start (str | None): Inclusive lower date bound in any format pandas
                 understands (e.g. ``"2000"``, ``"2000-01"``, ``"2000-01-01"``).
             end (str | None): Inclusive upper date bound, same accepted formats
@@ -1119,8 +1121,10 @@ class WorldBankCommodities:
             freq (str): ``"monthly"``, ``"annual"`` (nominal) or
                 ``"annual_real"`` (real).
             indices (str | Iterable[str] | None): Index name(s) to keep, matched
-                case-insensitively on a substring (e.g. ``"energy"``). ``None``
-                returns every index.
+                case-insensitively. A full index name keeps just that index
+                (``"Energy"`` is not also ``"Non-energy"``); any other term
+                matches as a substring (e.g. ``"metal"``). ``None`` returns
+                every index.
             start (str | None): Inclusive lower date bound.
             end (str | None): Inclusive upper date bound.
             wide (bool): One column per index when set, otherwise long.
@@ -1188,20 +1192,14 @@ class WorldBankCommodities:
         long, _ = self._load(freq, kind)
         out = long
 
-        # Optional case-insensitive substring filter on the commodity name.
+        # Optional case-insensitive filter on the commodity name.
         if commodities is not None:
             # Accept a single commodity name given as a plain string, not only an
             # iterable of names. Without this a bare ``"crude oil"`` would be
             # iterated character-by-character and match essentially everything.
             if isinstance(commodities, str):
                 commodities = [commodities]
-            wanted = [c.lower() for c in commodities]
-            mask = (
-                out["commodity"]
-                .str.lower()
-                .apply(lambda name: any(w in name for w in wanted))
-            )
-            out = out[mask]
+            out = out[_name_mask(out["commodity"], commodities)]
             # An empty result almost always means a typo, so fail loudly with a
             # pointer to the discovery helper rather than returning nothing.
             if out.empty:
@@ -1847,6 +1845,29 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
     _log.setLevel(logging.DEBUG if log_file else console_level)
 
 
+def _name_mask(names: pd.Series, wanted: Iterable[str]) -> pd.Series:
+    """
+    Flag the series whose name matches any of the wanted terms.
+
+    Matching is case-insensitive. A term equal to a full series name keeps just
+    that series, so ``"Tin"`` is not also Platinum and ``"Energy"`` is not also
+    ``"Non-energy"``. Any other term matches as a substring, so ``"crude oil"``
+    keeps every crude-oil series.
+
+    Args:
+        names (pd.Series): The series names (the ``commodity`` column).
+        wanted (Iterable[str]): The filter terms.
+
+    Returns:
+        pd.Series: A boolean mask aligned with ``names``.
+    """
+    lower = names.str.lower()
+    terms = [w.lower() for w in wanted]
+    exact = set(terms) & set(lower)
+    partial = [w for w in terms if w not in exact]
+    return lower.isin(exact) | lower.apply(lambda name: any(w in name for w in partial))
+
+
 def _as_text(value: object) -> str | None:
     """
     Return a CLI date bound as text, leaving ``None`` alone.
@@ -2339,6 +2360,104 @@ class _Cli:
         return missing.to_string(index=False)
 
 
+#: CLI parameters that carry series names, which may contain commas.
+_NAME_ARGS = ("commodities", "indices")
+
+
+def _names_arg(text: str) -> object:
+    """
+    Parse a ``--commodities``/``--indices`` value, keeping a single name intact.
+
+    Fire reads ``Coffee, Arabica`` as the tuple ``("Coffee", "Arabica")``, so a
+    name with a comma would be split into two terms that match nothing. The
+    documented forms are kept: a single name is plain text (commas and all),
+    and several names are a bracketed list such as ``['Coffee, Arabica', 'Tin']``,
+    which Fire parses as before. A comma outside brackets is therefore part of
+    the name, not a separator.
+
+    Args:
+        text (str): The argument's raw command-line text.
+
+    Returns:
+        object: The parsed list for a bracketed list, otherwise ``text``.
+    """
+    from fire import parser
+
+    if text.lstrip().startswith("["):
+        return parser.DefaultParseValue(text)
+    return text
+
+
+def _keep_names_as_text() -> None:
+    """
+    Make the CLI keep series names that contain a comma in one piece.
+
+    Registers :func:`_names_arg` with python-fire for every :class:`_Cli`
+    command that takes a parameter in :data:`_NAME_ARGS`. Fire stores the
+    setting on the method itself, so calling this again is harmless. :func:`main`
+    calls it; tests that drive Fire directly call it too.
+    """
+    from fire import decorators
+
+    for name, command in inspect.getmembers(_Cli, inspect.isfunction):
+        if name.startswith("_"):
+            continue
+        params = inspect.signature(command).parameters
+        if chosen := {arg: _names_arg for arg in _NAME_ARGS if arg in params}:
+            decorators.SetParseFns(**chosen)(command)
+
+
+def _bool_flags() -> list[str]:
+    """
+    Return the name of every boolean parameter of the CLI.
+
+    Collected from the signatures of :class:`_Cli`'s constructor and commands,
+    so a new boolean flag is covered without being listed by hand.
+
+    Returns:
+        list[str]: The parameter names, such as ``"wide"`` and ``"tidy"``.
+    """
+    flags = {
+        param.name
+        for name, method in inspect.getmembers(_Cli, inspect.isfunction)
+        if name == "__init__" or not name.startswith("_")
+        for param in inspect.signature(method).parameters.values()
+        if isinstance(param.default, bool)
+    }
+    return sorted(flags)
+
+
+def _bind_bool_flags(argv: list[str]) -> list[str]:
+    """
+    Pin each bare boolean flag to ``True`` wherever it appears.
+
+    Fire lets a bare ``--flag`` take the next word as its value, so
+    ``get-prices --wide annual`` read ``annual`` as the value of ``--wide``
+    and returned monthly data, and ``to-csv --wide a.csv`` swallowed the path.
+    Each bare boolean flag (``--wide``, ``--tidy``, ``--include-revisions``, in
+    either spelling) becomes ``--wide=True``; ``--wide=False`` and
+    ``--nowide`` are left alone, as are arguments after a standalone ``--``
+    (Fire's own flags such as ``--help``).
+
+    Args:
+        argv (list[str]): The command-line arguments, without the program name.
+
+    Returns:
+        list[str]: A new argument list with the boolean flags bound explicitly.
+    """
+    spellings: dict[str, str] = {}
+    for flag in _bool_flags():
+        bound = f"--{flag}=True"
+        spellings[f"--{flag}"] = bound
+        spellings[f"--{flag.replace('_', '-')}"] = bound
+    out: list[str] = []
+    for i, arg in enumerate(argv):
+        if arg == "--":
+            return out + argv[i:]
+        out.append(spellings.get(arg, arg))
+    return out
+
+
 def main() -> None:
     """
     Run the Fire-generated command-line interface.
@@ -2362,8 +2481,13 @@ def main() -> None:
     # CLI is actually invoked.
     import fire
 
+    _keep_names_as_text()
     try:
-        fire.Fire(_Cli, name="worldbank-commodities")
+        fire.Fire(
+            _Cli,
+            name="worldbank-commodities",
+            command=_bind_bool_flags(sys.argv[1:]),
+        )
     except (ValueError, RuntimeError) as exc:
         # Turn expected, user-facing errors (an unknown commodity or frequency,
         # a changed page layout, a malformed CSV) into a concise message rather

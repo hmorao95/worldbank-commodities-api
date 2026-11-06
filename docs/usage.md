@@ -30,9 +30,11 @@ wb.get_prices(freq="annual_real")  # deflated annual prices
 
 ## Filtering and shape
 
-`commodities` is a case-insensitive substring filter; a single name may be a
-plain string. `start`/`end` bound the dates (inclusive). `wide=True` pivots to
-one column per commodity.
+`commodities` is a case-insensitive filter; a single name may be a plain
+string. A full series name keeps just that series (`"Tin"` is not also
+Platinum); any other term matches as a substring (`"crude oil"` keeps all four
+crude-oil series). `start`/`end` bound the dates (inclusive). `wide=True`
+pivots to one column per commodity.
 
 ```python
 wb.get_prices(

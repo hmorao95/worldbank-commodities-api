@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- The name filter of `get_prices` and `get_indices` (and every command that
+  takes `commodities`) matched on a substring even when you gave a full
+  name, so `commodities="Tin"` also returned Platinum and
+  `indices="Energy"` also returned Non-energy. A term equal to a series
+  name (ignoring case) now keeps just that series; any other term still
+  matches as a substring, so `"crude oil"` keeps all four crude-oil series.
+- A bare `--wide`, `--tidy` or `--include-revisions` on the command line
+  swallowed the next argument: `get-prices --wide annual` took `annual` as
+  the value of `--wide` and returned monthly data, and
+  `to-csv --wide prices.csv` lost the path. Every boolean flag is now
+  pinned to `True` when given bare, wherever it appears.
+- `--commodities "Coffee, Arabica"` (or `--indices`) was split at the comma
+  into two names that matched nothing. A single name is now kept as typed,
+  commas included. To pass several names, use a list as documented, such
+  as `--commodities "['Coffee, Arabica', 'Tin']"`; a comma outside a list
+  is part of the name, not a separator.
+
 ## [0.9.2] - 2026-11-04
 
 ### Fixed

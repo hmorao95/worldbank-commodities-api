@@ -368,7 +368,7 @@ folder; pass a path with a directory to write elsewhere.
 | Option | Values | Meaning |
 |---|---|---|
 | `--freq` | `monthly` (default), `annual`, `annual_real` | Dataset: nominal monthly, nominal annual, or real (deflated) annual. |
-| `--commodities` | name or list of names | Case-insensitive substring filter. Omit for all. A single name is a plain string; several use a list (see Windows quoting above). |
+| `--commodities` | name or list of names | Case-insensitive filter: a full series name keeps just that series, any other term matches as a substring. Omit for all. A single name is a plain string, commas included (`"Coffee, Arabica"` is one name); several use a list (see Windows quoting above). |
 | `--start`, `--end` | e.g. `2000-01`, `2000`, `2000-Q2` | Inclusive date bounds; a year, quarter or month `--end` covers the whole period. |
 | `--wide` | flag | One column per commodity indexed by date (plus a leading `mdates` column for monthly). Default is long: one row per observation. |
 | `--change` | `mom`, `yoy` | Return percentage changes instead of levels: month-over-month, or year-over-year (12 months for monthly, 1 step for annual). |
