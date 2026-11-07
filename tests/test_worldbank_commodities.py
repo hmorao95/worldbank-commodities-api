@@ -295,8 +295,8 @@ def test_get_indices_wide(client: WorldBankCommodities) -> None:
 
 def test_get_indices_filter(client: WorldBankCommodities) -> None:
     """The index filter matches on a case-insensitive substring."""
-    frame = client.get_indices("monthly", indices="energy")
-    # "energy" matches both "Energy" and "Non-energy".
+    frame = client.get_indices("monthly", indices="energ")
+    # "energ" is no full index name, so it matches "Energy" and "Non-energy".
     assert set(frame["index"]) == {"Energy", "Non-energy"}
 
 
@@ -1495,3 +1495,145 @@ def test_cli_update_csv_tidy(cli: wbc._Cli, tmp_path: Path) -> None:
     assert "0 new/revised rows" in fire.Fire(cli, command=command)
     shown = fire.Fire(cli, command=["new-observations", str(out), "--tidy"])
     assert "Empty DataFrame" in shown
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes (2026-11-06)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("term", ["Energy", "energy", "ENERGY"])
+def test_get_indices_exact_name_keeps_only_that_index(
+    client: WorldBankCommodities, term: str
+) -> None:
+    """A full index name keeps just that index, not every name containing it."""
+    frame = client.get_indices("monthly", indices=term)
+    assert set(frame["index"]) == {"Energy"}
+
+
+def test_get_prices_mixes_exact_names_and_substrings(
+    client: WorldBankCommodities,
+) -> None:
+    """Each term is exact when it is a full name, a substring otherwise."""
+    frame = client.get_prices("monthly", commodities=["crude oil, brent", "gas"])
+    assert set(frame["commodity"]) == {"Crude oil, Brent", "Natural gas, Europe"}
+
+
+def test_name_mask_exact_before_substring() -> None:
+    """``Tin`` keeps Tin, not Platinum; a partial term still matches as before."""
+    names = pd.Series(["Platinum", "Tin", "Energy", "Non-energy"])
+    assert names[wbc._name_mask(names, ["Tin"])].tolist() == ["Tin"]
+    assert names[wbc._name_mask(names, ["energy"])].tolist() == ["Energy"]
+    assert names[wbc._name_mask(names, ["tin"])].tolist() == ["Tin"]
+    assert names[wbc._name_mask(names, ["inum", "non"])].tolist() == [
+        "Platinum",
+        "Non-energy",
+    ]
+
+
+def test_bool_flags_cover_every_boolean_parameter() -> None:
+    """Every boolean CLI parameter is pinned by ``main``."""
+    assert wbc._bool_flags() == ["include_revisions", "tidy", "wide"]
+
+
+def test_bind_bool_flags_leaves_explicit_values_and_fire_flags_alone() -> None:
+    """Only bare boolean flags before ``--`` are rewritten."""
+    argv = ["get-prices", "--wide", "--tidy=False", "--include-revisions", "--"]
+    assert wbc._bind_bool_flags([*argv, "--wide"]) == [
+        "get-prices",
+        "--wide=True",
+        "--tidy=False",
+        "--include_revisions=True",
+        "--",
+        "--wide",
+    ]
+
+
+def test_main_bare_wide_does_not_swallow_freq(
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``get-prices --wide annual`` returns annual data, one column per series."""
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    argv = ["worldbank-commodities", "get-prices", "--wide", "annual"]
+    monkeypatch.setattr(sys, "argv", argv)
+    wbc.main()
+    out = capsys.readouterr().out
+    assert "Crude oil, Brent" in out.splitlines()[0]  # wide: a column per series
+    assert "1961-01-01" in out
+    assert "1960-02-01" not in out  # not the monthly workbook
+
+
+def test_main_bare_wide_does_not_swallow_the_path(
+    client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """``to-csv --wide a.csv`` writes ``a.csv`` in the wide shape."""
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    out = tmp_path / "a.csv"
+    monkeypatch.setattr(sys, "argv", ["wbc", "to-csv", "--wide", str(out)])
+    wbc.main()
+    assert "Crude oil, Brent" in pd.read_csv(out).columns
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Coffee, Arabica", "Coffee, Arabica"),
+        ("Gold", "Gold"),
+        ("['Coffee, Arabica', 'Tin']", ["Coffee, Arabica", "Tin"]),
+        ("[Gold, Tin]", ["Gold", "Tin"]),
+    ],
+)
+def test_names_arg_keeps_a_comma_name_whole(text: str, expected: object) -> None:
+    """A name with a comma stays one name; a bracketed list is still a list."""
+    assert wbc._names_arg(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "arg"),
+    [
+        (["get-prices", "--commodities", "Coffee, Arabica"], "commodities"),
+        (["get-prices", "monthly", "Coffee, Arabica"], "commodities"),
+        (["to-csv", "a.csv", "--commodities", "Coffee, Arabica"], "commodities"),
+        (["update-csv", "a.csv", "--commodities", "Coffee, Arabica"], "commodities"),
+        (["get-indices", "--indices", "Coffee, Arabica"], "indices"),
+    ],
+)
+def test_main_keeps_comma_names_whole(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    command: list[str],
+    arg: str,
+) -> None:
+    """``--commodities "Coffee, Arabica"`` reaches the library as one name."""
+    seen: dict[str, object] = {}
+
+    class _Recorder:
+        """Fake client recording the name filter it is called with."""
+
+        @staticmethod
+        def _record(*args: object, **kwargs: object) -> pd.DataFrame:
+            """Store the name filter and return an empty frame."""
+            seen[arg] = kwargs[arg]
+            return pd.DataFrame()
+
+        get_prices = get_indices = update_csv = new_observations = _record
+        to_csv = to_excel = to_parquet = to_json = _record
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(wbc, "WorldBankCommodities", _Recorder)
+    monkeypatch.setattr(sys, "argv", ["worldbank-commodities", *command])
+    wbc.main()
+    assert seen == {arg: "Coffee, Arabica"}
+
+
+def test_every_name_parameter_gets_the_parse_function() -> None:
+    """Every command taking ``commodities``/``indices`` keeps names whole."""
+    wbc._keep_names_as_text()
+    for name in ("get_prices", "to_csv", "update_csv", "new_observations"):
+        named = fire.decorators.GetParseFns(getattr(wbc._Cli, name))["named"]
+        assert named == {"commodities": wbc._names_arg}
+    named = fire.decorators.GetParseFns(wbc._Cli.get_indices)["named"]
+    assert named == {"indices": wbc._names_arg}
+    assert not fire.decorators.GetParseFns(wbc._Cli.list_commodities)["named"]
