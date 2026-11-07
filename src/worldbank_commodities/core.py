@@ -2480,8 +2480,10 @@ def main() -> None:
 
     Raises:
         SystemExit: With code 1 after printing a concise message for an expected
-            error (unknown commodity or frequency, changed page layout, malformed
-            CSV); Fire also raises ``SystemExit`` for CLI usage errors.
+            error (unknown commodity or frequency, an argument of the wrong type,
+            changed page layout, malformed CSV, a network failure, a missing
+            output directory); Fire also raises ``SystemExit`` for CLI usage
+            errors.
     """
     # Imported lazily so importing the library does not pull in Fire until the
     # CLI is actually invoked.
@@ -2494,11 +2496,19 @@ def main() -> None:
             name="worldbank-commodities",
             command=_bind_bool_flags(sys.argv[1:]),
         )
-    except (ValueError, RuntimeError) as exc:
+    except (
+        ValueError,
+        TypeError,
+        RuntimeError,
+        requests.RequestException,
+        OSError,
+    ) as exc:
         # Turn expected, user-facing errors (an unknown commodity or frequency,
-        # a changed page layout, a malformed CSV) into a concise message rather
-        # than dumping a full Python traceback on the user. The traceback still
-        # goes to the log (shown with --log-level DEBUG, always in --log-file).
+        # an argument of the wrong type, a changed page layout, a malformed CSV,
+        # a network failure, a missing output directory) into a concise message
+        # rather than dumping a full Python traceback on the user. The traceback
+        # still goes to the log (shown with --log-level DEBUG, always in
+        # --log-file).
         _log.debug("Command failed", exc_info=True)
         print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print]
         raise SystemExit(1) from exc
