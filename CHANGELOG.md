@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- The browser-like User-Agent was never sent: a `requests.Session` already
+  carries `python-requests/x.y.z`, so setting it only when absent did
+  nothing. It now replaces that default (and fills in a missing header); a
+  User-Agent set on a session you pass in is still kept.
 - The name filter of `get_prices` and `get_indices` (and every command that
   takes `commodities`) matched on a substring even when you gave a full
   name, so `commodities="Tin"` also returned Platinum and

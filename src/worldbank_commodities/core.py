@@ -347,6 +347,8 @@ class WorldBankCommodities:
             cache_ttl_hours (float): Freshness window for cached workbooks.
             timeout (float): Per-request timeout in seconds.
             session (requests.Session | None): Optional pre-built HTTP session.
+                A User-Agent you set on it is kept; the ``requests`` default
+                is replaced with the browser-like one.
             max_retries (int): Retries of a transient failure; 0 disables them.
 
         Raises:
@@ -371,8 +373,12 @@ class WorldBankCommodities:
         self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
         self.session = session or requests.Session()
-        # ``setdefault`` respects a User-Agent the caller may already have set.
-        self.session.headers.setdefault("User-Agent", _USER_AGENT)
+        # A new Session already names itself "python-requests/x.y.z", so only
+        # a missing header or that default is replaced; any other User-Agent
+        # is the caller's own and is kept.
+        current = self.session.headers.get("User-Agent")
+        if current is None or current == requests.utils.default_user_agent():
+            self.session.headers["User-Agent"] = _USER_AGENT
 
         # In-memory memoisation so repeated calls within one process are free:
         # discovered URLs, parsed long frames, and per-frequency commodity lists.
