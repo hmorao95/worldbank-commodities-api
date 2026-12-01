@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   defaults to Python 3.12 (`.python-version`), which reads it as UTF-8. CI
   still runs the checks on 3.10. The README gives workarounds for 3.10 and
   3.11.
+- The CLI now prints a one-line `Error: ...` and exits with code 1 for a
+  missing output directory (`OSError`), a network failure
+  (`requests` errors) or an argument of the wrong type (`TypeError`),
+  instead of a Python traceback. Only `ValueError` and `RuntimeError` were
+  handled this way before.
 
 ## [0.9.2] - 2026-11-04
 

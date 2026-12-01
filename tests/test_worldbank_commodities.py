@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 import fire
 import pandas as pd
 import pytest
+import requests
 
 import worldbank_commodities.core as wbc
 from worldbank_commodities.core import Commodity, WorldBankCommodities
@@ -1637,3 +1638,31 @@ def test_every_name_parameter_gets_the_parse_function() -> None:
     named = fire.decorators.GetParseFns(wbc._Cli.get_indices)["named"]
     assert named == {"indices": wbc._names_arg}
     assert not fire.decorators.GetParseFns(wbc._Cli.list_commodities)["named"]
+
+
+def test_main_reports_io_network_and_type_errors_cleanly(
+    client: WorldBankCommodities,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """A missing output dir, network failure or bad argument type exits 1 cleanly."""
+    monkeypatch.setattr(wbc, "WorldBankCommodities", lambda: client)
+    missing = tmp_path / "no-such-dir" / "a.csv"
+    monkeypatch.setattr(sys, "argv", ["wbc", "to-csv", str(missing)])
+    with pytest.raises(SystemExit) as excinfo:
+        wbc.main()
+    assert excinfo.value.code == 1
+    assert "Error:" in capsys.readouterr().err
+    for error in (requests.ConnectionError("offline"), TypeError("bad type")):
+
+        def _fail(*_args: object, _error: Exception = error, **_kw: object) -> None:
+            """Raise the error under test."""
+            raise _error
+
+        monkeypatch.setattr(client, "get_prices", _fail)
+        monkeypatch.setattr(sys, "argv", ["wbc", "get-prices"])
+        with pytest.raises(SystemExit) as excinfo:
+            wbc.main()
+        assert excinfo.value.code == 1
+        assert f"Error: {error}" in capsys.readouterr().err
