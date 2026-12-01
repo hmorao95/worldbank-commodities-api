@@ -564,7 +564,7 @@ for per-version notes.
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *worldbank-commodities* (v0.9.2) [Software].
+> Morão, H. (2026). *worldbank-commodities* (v0.9.3) [Software].
 > https://pypi.org/project/worldbank-commodities/
 
 Please also credit the underlying data source, the World Bank Commodity Price

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-01
+
 ### Fixed
 
 - The browser-like User-Agent was never sent: a `requests.Session` already
@@ -310,7 +312,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/hmorao95/worldbank-commodities-api/compare/v0.8.2...v0.9.0
