@@ -7,14 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the on-disk workbook cache is gone. The `cache_dir` and
+  `cache_ttl_hours` arguments of `WorldBankCommodities`, its `cache_dir` and
+  `cache_ttl_seconds` attributes and the `DEFAULT_CACHE_DIR` constant (also
+  from `worldbank_commodities.__all__`) are removed, and the CLI no longer
+  caches. Every new client, and every CLI run, now downloads the workbooks
+  from the World Bank; one client still keeps the URLs and the sheets it has
+  parsed in memory, but no workbook bytes, so a client reading the monthly
+  prices and then the monthly indices downloads the monthly workbook twice.
+  The request limit (one request per second per host) still applies to every
+  request. The package no longer writes World Bank data to disk on its own;
+  `to_csv`, `update_csv` and the other exports are unchanged. Old cache
+  files in `~/.cache/worldbank_commodities` are no longer read and can be
+  deleted by hand.
+
 ### Added
 
 - The client now keeps to a stated request limit, `RATE_LIMIT`: at most one
   request per second to each host (`www.worldbank.org`, `thedocs.worldbank.org`),
   every retry included. The World Bank publishes no number; its terms forbid
   exceeding "reasonable request volume", so the rate is the client's choice.
-  All clients in one process share the budget for each host, across threads;
-  cache hits never wait. The README has a new "Request limits" section.
+  All clients in one process share the budget for each host, across threads. The README has a new "Request limits" section.
 - `requests_per_second` argument of `WorldBankCommodities` (default `None`,
   one request per second). A slower rate is allowed; a faster one raises the
   new `RateLimitError` (a `ValueError`). `RATE_LIMIT`, `RateLimit` and
