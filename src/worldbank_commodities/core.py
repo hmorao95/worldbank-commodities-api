@@ -56,10 +56,12 @@ import logging  # Reports downloads, cache hits and parsing progress.
 import random  # Jitters the retry backoff so clients do not retry in lockstep.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
 import sys  # Writes clean CLI error messages to stderr.
+import threading  # Lets threads share one request budget per host.
 import time  # Cache freshness (mtime), request timing and retry waits.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
+from urllib.parse import urlsplit  # Finds the host a request goes to.
 
 import pandas as pd  # The core tabular data type used throughout the module.
 import requests  # HTTP client for scraping the page and downloading workbooks.
@@ -73,7 +75,14 @@ if TYPE_CHECKING:
     import polars as pl
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
-__all__ = ["DEFAULT_CACHE_DIR", "Commodity", "WorldBankCommodities"]
+__all__ = [
+    "DEFAULT_CACHE_DIR",
+    "RATE_LIMIT",
+    "Commodity",
+    "RateLimit",
+    "RateLimitError",
+    "WorldBankCommodities",
+]
 
 
 class _DefaultCacheDir(enum.Enum):
@@ -129,7 +138,10 @@ _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 # Statuses whose numeric ``Retry-After`` header sets the wait.
 _RETRY_AFTER_STATUSES = frozenset({429, 503})
 _RETRY_BACKOFF = 1.0  # first wait in seconds; doubled for each further retry
-_RETRY_MAX_WAIT = 30.0  # cap on any single wait, a server's Retry-After included
+_RETRY_MAX_WAIT = 30.0  # cap on any single backoff wait
+# Longest server ``Retry-After`` that is waited out in full. A longer one is not
+# retried early: the answer is returned (and raised by ``raise_for_status``).
+_RETRY_MAX_RETRY_AFTER = 120.0
 # Transport failures worth another try (a refused or dropped connection, a
 # timeout, a truncated body); anything else, such as a malformed URL, is not.
 _RETRY_ERRORS = (
@@ -137,6 +149,158 @@ _RETRY_ERRORS = (
     requests.Timeout,
     requests.exceptions.ChunkedEncodingError,
 )
+
+
+class RateLimitError(ValueError):
+    """A caller asked for a faster request rate than :data:`RATE_LIMIT` allows."""
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    """
+    A request limit and where it is stated.
+
+    The client spaces its requests to each host by at least :attr:`interval`
+    seconds. It is a small local copy of the ``RateLimit`` of the author's
+    ``wrapkit`` package: this package is published on PyPI and so cannot depend
+    on ``wrapkit``, which is only installable from git.
+
+    Attributes:
+        requests_per_second (float): Fastest rate allowed.
+        source (str): Where the limit is stated, or why it was chosen.
+    """
+
+    requests_per_second: float
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        """
+        Reject a rate that is not positive.
+
+        Raises:
+            ValueError: If ``requests_per_second`` is zero, negative or NaN.
+        """
+        if not self.requests_per_second > 0:
+            msg = (
+                "RateLimit.requests_per_second must be positive, "
+                f"got {self.requests_per_second!r}."
+            )
+            raise ValueError(msg)
+
+    @property
+    def interval(self) -> float:
+        """
+        Minimum seconds between two requests to the same host.
+
+        Returns:
+            float: ``1 / requests_per_second``.
+        """
+        return 1.0 / self.requests_per_second
+
+    def describe(self) -> str:
+        """
+        Return the limit in words, for error messages.
+
+        Returns:
+            str: For example ``"1 request every 1 s (no published limit; ...)"``.
+        """
+        text = f"1 request every {self.interval:g} s"
+        return f"{text} ({self.source})" if self.source else text
+
+
+#: The request limit this client keeps to, per host (``www.worldbank.org`` for
+#: the landing page, ``thedocs.worldbank.org`` for the workbooks). The World
+#: Bank publishes no number; its terms forbid use that "exceeds reasonable
+#: request volume", so the client allows at most one request per second.
+RATE_LIMIT = RateLimit(
+    requests_per_second=1.0,
+    source=(
+        "no published limit; the World Bank terms "
+        "(https://www.worldbank.org/ext/en/legal/terms-conditions, read "
+        "2026-12-05) forbid exceeding a reasonable request volume; client default"
+    ),
+)
+
+
+class _HostState:
+    """When the last request to one host was sent, shared by every client."""
+
+    def __init__(self) -> None:
+        """Start with no request recorded."""
+        self.last: float | None = None
+        self.lock = threading.Lock()
+
+
+# One state per host, so every client in this process (and every thread)
+# draws on the same budget for that host.
+_HOSTS: dict[str, _HostState] = {}
+_HOSTS_LOCK = threading.Lock()
+
+
+def _throttle_sleep(seconds: float) -> None:
+    """
+    Sleep for the throttle (a seam: tests record throttle waits separately).
+
+    Args:
+        seconds (float): How long to sleep.
+    """
+    time.sleep(seconds)
+
+
+class _Throttle:
+    """
+    Keep requests to each host at least ``interval`` seconds apart.
+
+    :data:`RATE_LIMIT` is a hard ceiling: a caller's rate may only be slower,
+    and ``None`` or ``0`` means the limit's own rate, so the throttle cannot be
+    turned off. Requests to the same host share one history in this process,
+    across clients and threads. Separate processes are not coordinated.
+    """
+
+    def __init__(self, requests_per_second: float | None, limit: RateLimit) -> None:
+        """
+        Set the spacing.
+
+        Args:
+            requests_per_second (float | None): The caller's rate; ``None`` or
+                ``0`` for the limit's rate.
+            limit (RateLimit): The limit, never exceeded.
+
+        Raises:
+            RateLimitError: If ``requests_per_second`` is faster than ``limit``
+                allows, or negative.
+        """
+        if requests_per_second is not None and requests_per_second < 0:
+            msg = f"requests_per_second must be 0 or more, not {requests_per_second}"
+            raise RateLimitError(msg)
+        asked = 1.0 / requests_per_second if requests_per_second else 0.0
+        if asked and asked < limit.interval - 1e-9:
+            msg = (
+                f"requests_per_second={requests_per_second} exceeds the "
+                f"provider's limit: {limit.describe()}."
+            )
+            raise RateLimitError(msg)
+        self.limit = limit
+        self.interval = max(asked, limit.interval)
+
+    def wait(self, url: str) -> None:
+        """
+        Sleep just enough to keep the spacing to ``url``'s host, then record it.
+
+        Args:
+            url (str): The URL about to be requested.
+        """
+        host = urlsplit(url).netloc.lower()
+        with _HOSTS_LOCK:
+            state = _HOSTS.setdefault(host, _HostState())
+        with state.lock:
+            if state.last is not None:
+                wait = self.interval - (time.monotonic() - state.last)
+                if wait > 0:
+                    _log.debug("Throttling %s: sleeping %.3fs", host, wait)
+                    _throttle_sleep(wait)
+            state.last = time.monotonic()
+
 
 # Tokens the World Bank uses in the sheets to mean "not available"; each must be
 # converted to NaN. The ellipsis shows up both as the proper Unicode character
@@ -183,8 +347,10 @@ def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> fl
 
     A numeric ``Retry-After`` header on a 429 or 503 answer wins (HTTP-date
     values are not parsed and fall back to the backoff). Otherwise the wait is
-    exponential: about 1s, 2s, 4s, 8s for attempts 1 to 4, jittered. Either way
-    it is capped at ``_RETRY_MAX_WAIT`` seconds.
+    exponential: about 1s, 2s, 4s, 8s for attempts 1 to 4, jittered, capped at
+    ``_RETRY_MAX_WAIT`` seconds. A ``Retry-After`` is honoured in full up to
+    ``_RETRY_MAX_RETRY_AFTER`` seconds (a longer one is never retried, see
+    :func:`_retry_after_too_long`).
 
     Args:
         attempt (int): The attempt that just failed, starting at 1.
@@ -200,8 +366,28 @@ def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> fl
         except ValueError:
             seconds = -1.0
         if seconds >= 0:  # also False for NaN
-            return min(seconds, _RETRY_MAX_WAIT)
+            return min(seconds, _RETRY_MAX_RETRY_AFTER)
     return min(_RETRY_BACKOFF * 2.0 ** (attempt - 1) * _jitter(), _RETRY_MAX_WAIT)
+
+
+def _retry_after_too_long(status: int, retry_after: str | None) -> bool:
+    """
+    Tell whether the server asks for a longer wait than the client honours.
+
+    Args:
+        status (int): The HTTP status.
+        retry_after (str | None): Its ``Retry-After`` header, if any.
+
+    Returns:
+        bool: ``True`` for a numeric ``Retry-After`` on a 429 or 503 above
+        ``_RETRY_MAX_RETRY_AFTER`` seconds.
+    """
+    if status not in _RETRY_AFTER_STATUSES or not retry_after:
+        return False
+    try:
+        return float(retry_after.strip()) > _RETRY_MAX_RETRY_AFTER
+    except ValueError:
+        return False
 
 
 def _period_end(value: object) -> pd.Timestamp:
@@ -294,10 +480,16 @@ class WorldBankCommodities:
             503, 504, a connection error or a timeout) is retried, for both the
             page scrape and the workbook download, with exponential backoff
             (about 1s, 2s, 4s, 8s, jittered, capped at 30s; a numeric
-            ``Retry-After`` wins on 429/503). Other 4xx answers are never
+            ``Retry-After`` on 429/503 is waited out in full up to 120s, and a
+            longer one is not retried). Other 4xx answers are never
             retried. ``0`` disables retries. The retries are done by this
             client, so they also apply to a supplied ``session``; pass 0 if that
             session already retries on its own.
+        requests_per_second (float | None): Request rate per host, every
+            attempt included. ``None`` (or ``0``) means the fastest rate
+            :data:`RATE_LIMIT` allows, one request per second; a slower rate
+            is allowed, a faster one raises :class:`RateLimitError`. Clients
+            in one process share the budget for each host.
     """
 
     # The monthly and annual workbooks name their price worksheets differently,
@@ -331,6 +523,7 @@ class WorldBankCommodities:
         timeout: float = 60.0,
         session: requests.Session | None = None,
         max_retries: int = _MAX_RETRIES,
+        requests_per_second: float | None = None,
     ) -> None:
         """
         Initialise the client and prepare the cache directory and session.
@@ -350,14 +543,20 @@ class WorldBankCommodities:
                 A User-Agent you set on it is kept; the ``requests`` default
                 is replaced with the browser-like one.
             max_retries (int): Retries of a transient failure; 0 disables them.
+            requests_per_second (float | None): Request rate per host; ``None``
+                for the fastest rate :data:`RATE_LIMIT` allows.
 
         Raises:
             ValueError: If ``max_retries`` is negative.
+            RateLimitError: If ``requests_per_second`` is faster than
+                :data:`RATE_LIMIT` allows.
         """
         if max_retries < 0:
             msg = f"max_retries must be 0 or more, not {max_retries}"
             raise ValueError(msg)
         self.max_retries = max_retries
+        # Every request (each retry included) waits on this throttle first.
+        self._throttle = _Throttle(requests_per_second, RATE_LIMIT)
         # A literal ``None`` means "use the default per-user cache directory";
         # any other falsy value (e.g. "") disables caching below.
         # None (or any falsy value) disables the cache; the sentinel default is
@@ -395,9 +594,11 @@ class WorldBankCommodities:
 
         HTTP 429/500/502/503/504 and connection errors or timeouts are retried
         up to :attr:`max_retries` times (see :func:`_retry_wait` for the waits),
-        each retry logged at WARNING. Once the retries are used up the last
-        response is returned, for the caller's ``raise_for_status``, or the last
-        transport error is raised as is.
+        each retry logged at WARNING. Every attempt first waits on the client's
+        throttle, so the spacing to the host is kept on retries too. Once the
+        retries are used up, or the server asks for a ``Retry-After`` longer
+        than 120 seconds, the last response is returned, for the caller's
+        ``raise_for_status``, or the last transport error is raised as is.
 
         Args:
             url (str): The absolute request URL.
@@ -412,6 +613,7 @@ class WorldBankCommodities:
         attempts = self.max_retries + 1
         attempt = 1
         while True:
+            self._throttle.wait(url)
             _log.debug("GET %s", url)
             started = time.monotonic()
             try:
@@ -430,10 +632,18 @@ class WorldBankCommodities:
                 )
                 if attempt >= attempts or resp.status_code not in _RETRY_STATUSES:
                     return resp
+                retry_after = resp.headers.get("Retry-After")
+                if _retry_after_too_long(resp.status_code, retry_after):
+                    _log.warning(
+                        "GET %s: server asks to retry after %ss, longer than "
+                        "%.0fs; not retrying",
+                        url,
+                        retry_after,
+                        _RETRY_MAX_RETRY_AFTER,
+                    )
+                    return resp
                 reason = f"HTTP {resp.status_code}"
-                wait = _retry_wait(
-                    attempt, resp.status_code, resp.headers.get("Retry-After")
-                )
+                wait = _retry_wait(attempt, resp.status_code, retry_after)
             attempt += 1
             _log.warning(
                 "Retrying GET %s in %.1fs (attempt %d/%d): %s",
