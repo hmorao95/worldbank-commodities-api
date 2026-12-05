@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- The client now keeps to a stated request limit, `RATE_LIMIT`: at most one
+  request per second to each host (`www.worldbank.org`, `thedocs.worldbank.org`),
+  every retry included. The World Bank publishes no number; its terms forbid
+  exceeding "reasonable request volume", so the rate is the client's choice.
+  All clients in one process share the budget for each host, across threads;
+  cache hits never wait. The README has a new "Request limits" section.
+- `requests_per_second` argument of `WorldBankCommodities` (default `None`,
+  one request per second). A slower rate is allowed; a faster one raises the
+  new `RateLimitError` (a `ValueError`). `RATE_LIMIT`, `RateLimit` and
+  `RateLimitError` are exported. The package still has no dependency on
+  `wrapkit`, so it stays installable from PyPI.
+
+### Changed
+
+- Requests used to go out unthrottled; consecutive requests to the same host
+  are now at least one second apart.
+- A numeric `Retry-After` on a 429 or 503 is honoured in full up to 120s
+  (it was cut to 30s). A longer one is not retried early: the answer is
+  raised as a `requests.HTTPError` at once, with a WARNING line.
+
 ## [0.9.3] - 2026-12-01
 
 ### Fixed

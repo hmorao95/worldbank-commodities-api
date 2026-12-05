@@ -131,7 +131,8 @@ def test_exhausted_retries_raise_the_original_error(
         (429, "7", 7.0),
         (503, "2.5", 2.5),
         (429, "0", 0.0),
-        (429, "120", 30.0),  # capped
+        (429, "120", 120.0),  # honoured in full up to 120s
+        (503, "45", 45.0),  # above the 30s backoff cap, still honoured
         (429, "Wed, 21 Oct 2026 07:28:00 GMT", 1.0),  # HTTP-date: backoff instead
         (429, "nan", 1.0),
         (500, "7", 1.0),  # only honoured on 429/503
@@ -144,7 +145,7 @@ def test_retry_after(
     header: str,
     wait: float,
 ) -> None:
-    """A numeric Retry-After on 429/503 sets the wait, capped at 30s."""
+    """A numeric Retry-After on 429/503 sets the wait, in full up to 120s."""
     wb, script = _client(monkeypatch, (status, header))
     _fetch(wb)
     assert script.calls == 2
@@ -285,3 +286,4 @@ def test_retry_wait_backoff_and_jitter() -> None:
         assert 0.8 * base <= wait <= 1.2 * base
     assert core._retry_wait(10, 503, None) == pytest.approx(30.0)
     assert core._retry_wait(1, 503, " 3 ") == pytest.approx(3.0)
+    assert core._retry_wait(1, 429, "300") == pytest.approx(120.0)

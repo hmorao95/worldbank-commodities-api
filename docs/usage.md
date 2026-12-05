@@ -108,14 +108,47 @@ wb.describe()  # per-commodity definitions
 
 The page scrape and the workbook download retry HTTP 429, 500, 502, 503 and
 504, connection errors and timeouts, waiting about 1s, 2s, 4s and 8s (jittered,
-at most 30s each) or a numeric `Retry-After` on 429/503, for up to five
-attempts. Other 4xx answers are never retried; exhausted retries raise the same
+at most 30s each) or a numeric `Retry-After` on 429/503 (waited out in full up
+to 120s; a longer one is not retried), for up to five attempts. Other 4xx answers are never retried; exhausted retries raise the same
 error as before. Each retry is logged at `WARNING`. `max_retries=0` turns
 retries off, for example when a `session` you pass in already retries:
 
 ```python
 wb = WorldBankCommodities(max_retries=0)
 ```
+
+## Request limits
+
+The World Bank publishes no request limit for these pages. Its
+[terms and conditions](https://www.worldbank.org/ext/en/legal/terms-conditions)
+(read 5 December 2026) forbid use that "exceeds reasonable request volume",
+without a number. This client therefore sends at most one request per second
+to each host (`www.worldbank.org` for the landing page,
+`thedocs.worldbank.org` for the workbooks). The limit is `RATE_LIMIT`:
+
+```python
+from worldbank_commodities import RATE_LIMIT
+
+RATE_LIMIT.describe()  # '1 request every 1 s (no published limit; ...)'
+```
+
+Every request waits its turn, retries included; cache hits send nothing and
+never wait. All clients in one process share the budget for each host, across
+threads. Separate processes are not coordinated, so two scripts running at
+once can send twice as many requests.
+
+To go slower, pass a lower rate. `None` (the default) or `0` means one request
+per second; the throttle cannot be turned off. Asking for more raises
+`RateLimitError` when the client is built:
+
+```python
+wb = WorldBankCommodities(requests_per_second=0.2)  # one request every 5s
+WorldBankCommodities(requests_per_second=5)  # RateLimitError
+```
+
+A server's `Retry-After` on a 429 or 503 is waited out in full, up to 120s.
+When the server asks for longer, the client does not retry early: it raises
+the `requests.HTTPError` for that answer at once.
 
 ## Logging
 

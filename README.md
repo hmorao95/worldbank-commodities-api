@@ -26,8 +26,9 @@ wrapper handles that for you:
 - Parses the awkward multi-row-header sheets into tidy `pandas` DataFrames (long
   or wide), detecting the units row automatically.
 - Caches the raw workbook on disk (24 h TTL) so repeat calls are fast.
-- Retries transient failures (rate limiting, 5xx, dropped connections) with
-  exponential backoff.
+- Keeps to one request per second per host and retries transient failures
+  (rate limiting, 5xx, dropped connections) with exponential backoff; see
+  [Request limits](#request-limits).
 - Exposes commodity metadata (name and unit) and filters by commodity name and
   date range.
 - Cleans the World Bank's "not available" tokens (`…`, `..`) to `NaN`.
@@ -260,7 +261,8 @@ The client retries transient failures, for both the landing-page scrape and the
 workbook download: HTTP 429, 500, 502, 503 and 504, connection errors and
 timeouts. It waits about 1s, 2s, 4s and 8s between attempts (jittered by up to
 20%, at most 30s each), or the number of seconds in a `Retry-After` header on a
-429 or 503 (also capped at 30s), for up to five attempts in all. Other 4xx
+429 or 503 (honoured in full up to 120s; a longer one is not retried), for up
+to five attempts in all. Other 4xx
 answers fail at once. When the retries run out, the same `requests.HTTPError`
 (or connection error) as before is raised. Only successful downloads are
 cached. Each retry is logged at `WARNING` on the `worldbank_commodities` logger:
@@ -276,6 +278,39 @@ pass in; use `max_retries=0` if that session already retries on its own.
 ```python
 wb = WorldBankCommodities(max_retries=2)  # three attempts at most
 ```
+
+## Request limits
+
+The World Bank publishes no request limit for these pages. Its
+[terms and conditions](https://www.worldbank.org/ext/en/legal/terms-conditions)
+(read 5 December 2026) forbid use that "exceeds reasonable request volume",
+without a number. This client therefore sends at most one request per second
+to each host (`www.worldbank.org` for the landing page,
+`thedocs.worldbank.org` for the workbooks). The limit is `RATE_LIMIT`:
+
+```python
+from worldbank_commodities import RATE_LIMIT
+
+RATE_LIMIT.describe()  # '1 request every 1 s (no published limit; ...)'
+```
+
+Every request waits its turn, retries included; cache hits send nothing and
+never wait. All clients in one process share the budget for each host, across
+threads. Separate processes are not coordinated, so two scripts running at
+once can send twice as many requests.
+
+To go slower, pass a lower rate. `None` (the default) or `0` means one request
+per second; the throttle cannot be turned off. Asking for more raises
+`RateLimitError` when the client is built:
+
+```python
+wb = WorldBankCommodities(requests_per_second=0.2)  # one request every 5s
+WorldBankCommodities(requests_per_second=5)  # RateLimitError
+```
+
+A server's `Retry-After` on a 429 or 503 is waited out in full, up to 120s.
+When the server asks for longer, the client does not retry early: it raises
+the `requests.HTTPError` for that answer at once.
 
 ## Command line
 
@@ -386,6 +421,7 @@ WorldBankCommodities(
     timeout=60.0,
     session=None,
     max_retries=4,
+    requests_per_second=None,  # one request per second per host; slower allowed
 )
 ```
 
