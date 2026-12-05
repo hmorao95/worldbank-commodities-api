@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
 [![Docs](https://readthedocs.org/projects/worldbank-commodities/badge/?version=latest)](https://worldbank-commodities.readthedocs.io/)
 [![CI](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
@@ -134,7 +134,7 @@ To install the library into your own Python environment instead, use pip:
 pip install worldbank-commodities
 ```
 
-Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
+Requires Python 3.12 or newer (uv installs a suitable Python for you if needed).
 
 ## Usage from Python
 
@@ -569,13 +569,7 @@ stored in the repo. To publish by hand instead, run `uv publish` with your own
 credentials.
 
 In a clone, `uv sync` uses Python 3.12, set in `.python-version` (uv downloads
-it if needed). On Windows, avoid 3.10 and 3.11 in a clone whose path has
-non-ASCII characters, such as `C:\Users\João\...`. Those versions read the
-editable install's `.pth` file in the ANSI code page, so the path comes out
-garbled and `import worldbank_commodities` fails with `ModuleNotFoundError`. On
-3.10, setting `PYTHONUTF8=1` fixes it. On 3.11 it does not, so move the clone
-to an ASCII-only path or set `PYTHONPATH=src`. A regular, non-editable install
-is not affected.
+it if needed).
 
 ## Changelog
 
@@ -588,7 +582,7 @@ for per-version notes.
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *worldbank-commodities* (v0.9.3) [Software].
+> Morão, H. (2026). *worldbank-commodities* (v0.10.0) [Software].
 > https://pypi.org/project/worldbank-commodities/
 
 Please also credit the underlying data source, the World Bank Commodity Price
