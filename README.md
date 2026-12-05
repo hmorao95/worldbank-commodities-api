@@ -606,10 +606,23 @@ If you use this wrapper in your work, please cite it (see
 Please also credit the underlying data source, the World Bank Commodity Price
 Data (The Pink Sheet).
 
-## Data source & license
+## Data and terms
 
-Data © The World Bank, published under
-[CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by).
-Source: <https://www.worldbank.org/en/research/commodity-markets>.
+The MIT License covers this code only, not the data.
 
-This wrapper code is released under the MIT License.
+Data: The World Bank, Commodity Price Data (The Pink Sheet),
+<https://www.worldbank.org/en/research/commodity-markets>. That page links the
+data to the World Bank's
+[CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by) licence
+(read 5 December 2026).
+
+- Credit it in the form of the World Bank's
+  [Terms of Use for Datasets](https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets):
+  "The World Bank: World Bank Commodity Price Data (The Pink Sheet)", adding
+  the series' original source where known.
+- Indicate any changes you made.
+- Do not suggest that the World Bank endorses your use.
+- The workbook's `Description` sheet names the source of each series. Where
+  that is another provider, its own terms may also apply.
+
+This wrapper is not affiliated with or endorsed by the World Bank.

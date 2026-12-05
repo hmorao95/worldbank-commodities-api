@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- README: the licence section is now "Data and terms". It says the MIT
+  License covers the code only, not the data, and gives the provider's
+  terms (read 5 December 2026), the credit wording and the restrictions
+  that matter.
 - Requests used to go out unthrottled; consecutive requests to the same host
   are now at least one second apart.
 - A numeric `Retry-After` on a 429 or 503 is honoured in full up to 120s
