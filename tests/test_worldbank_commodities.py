@@ -122,9 +122,9 @@ class _FakeResponse:
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodities:
-    """Return a client wired to synthetic workbooks with an isolated cache."""
-    wb = WorldBankCommodities(cache_dir=tmp_path)
+def client(monkeypatch: pytest.MonkeyPatch) -> WorldBankCommodities:
+    """Return a client wired to synthetic workbooks."""
+    wb = WorldBankCommodities()
 
     monthly = _build_multisheet_bytes(
         "Monthly Prices", "Monthly Indices", ["1960M01", "1960M02", "1960M03"]
@@ -136,7 +136,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> WorldBankCommodit
     def _fake_download(self: WorldBankCommodities, freq: str) -> bytes:
         return annual if freq.startswith("annual") else monthly
 
-    # Replace the network+cache layer with our in-memory workbooks.
+    # Replace the network layer with our in-memory workbooks.
     monkeypatch.setattr(WorldBankCommodities, "_download_workbook", _fake_download)
     return wb
 
@@ -213,7 +213,7 @@ def test_discover_urls_parses_links(monkeypatch: pytest.MonkeyPatch) -> None:
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">m</a>
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Annual.xlsx">a</a>
     """
-    wb = WorldBankCommodities(cache_dir=None)
+    wb = WorldBankCommodities()
     monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
 
     urls = wb.discover_urls()
@@ -229,14 +229,14 @@ def test_discover_urls_prefers_historical_deterministically(
       <a href="https://thedocs.worldbank.org/x/CMO-Forecast-Data-Monthly.xlsx">f</a>
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">h</a>
     """
-    wb = WorldBankCommodities(cache_dir=None)
+    wb = WorldBankCommodities()
     monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
     assert "Historical" in wb.discover_urls()["monthly"]
 
 
 def test_discover_urls_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     """A page with no workbook links raises a helpful error."""
-    wb = WorldBankCommodities(cache_dir=None)
+    wb = WorldBankCommodities()
     monkeypatch.setattr(
         wb.session, "get", lambda *a, **k: _FakeResponse(text="<html/>")
     )
@@ -539,9 +539,7 @@ def test_get_prices_change_mom(client: WorldBankCommodities) -> None:
     assert set(frame["unit"]) == {"%"}
 
 
-def _gap_client(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gap: int
-) -> WorldBankCommodities:
+def _gap_client(monkeypatch: pytest.MonkeyPatch, gap: int) -> WorldBankCommodities:
     """Return a client whose Brent series has one missing period.
 
     Monthly data run 1960M01-1961M04 and annual data 1960-1964, with Brent at
@@ -550,7 +548,6 @@ def _gap_client(
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Used to stub the workbook download.
-        tmp_path (Path): Isolated cache directory.
         gap (int): Zero-based position of the missing Brent period.
 
     Returns:
@@ -578,14 +575,12 @@ def _gap_client(
         return annual if freq.startswith("annual") else monthly
 
     monkeypatch.setattr(WorldBankCommodities, "_download_workbook", _fake_download)
-    return WorldBankCommodities(cache_dir=tmp_path)
+    return WorldBankCommodities()
 
 
-def test_get_prices_change_mom_skips_gap(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_get_prices_change_mom_skips_gap(monkeypatch: pytest.MonkeyPatch) -> None:
     """A month whose previous month is missing gets no mom change."""
-    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1960-03 missing
+    client = _gap_client(monkeypatch, gap=2)  # 1960-03 missing
     frame = client.get_prices("monthly", commodities="Brent", change="mom")
     dates = set(frame["date"])
     # April's prior (March) is missing, so April must not be compared to Feb.
@@ -602,10 +597,10 @@ def test_get_prices_change_mom_skips_gap(
 
 
 def test_get_prices_change_yoy_matches_same_month(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Monthly yoy compares with the same month a year earlier, across a gap."""
-    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1960-03 missing
+    client = _gap_client(monkeypatch, gap=2)  # 1960-03 missing
     frame = client.get_prices("monthly", commodities="Brent", change="yoy")
     by_date = frame.set_index("date")["price"]
     # Feb 1961 (23) against Feb 1960 (11), not against Jan 1960.
@@ -617,10 +612,10 @@ def test_get_prices_change_yoy_matches_same_month(
 
 @pytest.mark.parametrize("change", ["mom", "yoy"])
 def test_get_prices_change_annual_skips_gap(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: str
+    monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
     """An annual change after a missing year is not taken against an older year."""
-    client = _gap_client(monkeypatch, tmp_path, gap=2)  # 1962 missing
+    client = _gap_client(monkeypatch, gap=2)  # 1962 missing
     frame = client.get_prices("annual", commodities="Brent", change=change)
     by_date = frame.set_index("date")["price"]
     assert pd.Timestamp("1963-01-01") not in by_date.index
@@ -852,15 +847,16 @@ def test_cli_new_observations(cli: wbc._Cli, tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Disk cache + CLI
+# Downloads + CLI
 # --------------------------------------------------------------------------- #
 
 
-def test_disk_cache_avoids_second_http_hit(
+def test_every_download_goes_to_the_server(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A cached workbook on disk is reused instead of re-downloading."""
-    wb = WorldBankCommodities(cache_dir=tmp_path)
+    """Nothing is kept on disk: a second download is sent again."""
+    monkeypatch.chdir(tmp_path)
+    wb = WorldBankCommodities()
     wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
     monthly = _build_workbook_bytes("Monthly Prices", ["1960M01"])
 
@@ -873,9 +869,10 @@ def test_disk_cache_avoids_second_http_hit(
     monkeypatch.setattr(wb.session, "get", _fake_get)
 
     first = wb._download_workbook("monthly")
-    second = wb._download_workbook("monthly")  # served from disk cache
+    second = wb._download_workbook("monthly")  # downloaded again
     assert first == second
-    assert calls["n"] == 1
+    assert calls["n"] == 2
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_cli_list_commodities(cli: wbc._Cli) -> None:
@@ -952,7 +949,7 @@ def test_cli_date_bounds_reach_library_as_text(
 
     # Bare output names resolve into outputs/ under the working directory.
     monkeypatch.chdir(tmp_path)
-    # Patch the class so the CLI never builds a real client (or its cache dir).
+    # Patch the class so the CLI never builds a real client.
     monkeypatch.setattr(wbc, "WorldBankCommodities", _Recorder)
     fire.Fire(wbc._Cli, command=[*command, "--start", "1961", "--end", "196112"])
     assert seen == {"start": "1961", "end": "196112"}
@@ -1100,32 +1097,27 @@ def _reset_package_logger() -> Iterator[None]:
     log.setLevel(logging.NOTSET)
 
 
-def test_download_and_cache_are_logged(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_download_is_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Downloads log URL, status and size; cache hits and expiries say so."""
-    wb = WorldBankCommodities(cache_dir=tmp_path)
+    """Downloads log URL, status and size."""
+    wb = WorldBankCommodities()
     wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
     monkeypatch.setattr(
         wb.session, "get", lambda *a, **k: _FakeResponse(content=b"12345")
     )
     with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):
         wb._download_workbook("monthly")
-        wb._download_workbook("monthly")
-        wb.cache_ttl_seconds = 0
-        wb._download_workbook("monthly")
     assert "GET http://example/monthly.xlsx" in caplog.text
     assert "HTTP 200 for http://example/monthly.xlsx" in caplog.text
     assert "Downloaded the monthly workbook (5 bytes)" in caplog.text
-    assert "Cache hit: CMO-monthly.xlsx" in caplog.text
-    assert "Cache expired: CMO-monthly.xlsx" in caplog.text
 
 
 def test_discover_urls_is_logged(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Scraping the landing page logs the request and the links found."""
-    wb = WorldBankCommodities(cache_dir=tmp_path)
+    wb = WorldBankCommodities()
     html = '<a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">'
     monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
     with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):

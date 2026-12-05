@@ -3,23 +3,18 @@
 No network: ``session.get`` is replaced by a script of answers (real
 :class:`requests.Response` objects with a chosen status, or exceptions). Sleeps
 are patched out and recorded, and the jitter is pinned to 1.0, so the waits can
-be asserted exactly. The disk cache is either off (``cache_dir=""``) or in
-``tmp_path``, never the home directory.
+be asserted exactly.
 """
 
 from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING
 
 import pytest
 import requests
 
 from worldbank_commodities import WorldBankCommodities, core
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _URL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Monthly.xlsx"
 _BODY = b"workbook bytes"
@@ -73,11 +68,10 @@ def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def _client(
     monkeypatch: pytest.MonkeyPatch,
     *steps: _Step,
-    cache_dir: Path | str = "",
     max_retries: int = core._MAX_RETRIES,
 ) -> tuple[WorldBankCommodities, _Script]:
     """A client whose session plays ``steps``; the workbook URL is pre-discovered."""
-    wb = WorldBankCommodities(cache_dir=cache_dir, max_retries=max_retries)
+    wb = WorldBankCommodities(max_retries=max_retries)
     wb._url_cache = {"monthly": _URL}
     script = _Script(*steps)
     monkeypatch.setattr(wb.session, "get", script)
@@ -177,7 +171,7 @@ def test_custom_max_retries(
 def test_negative_max_retries_is_rejected() -> None:
     """A negative retry count is a usage error."""
     with pytest.raises(ValueError, match="max_retries"):
-        WorldBankCommodities(cache_dir="", max_retries=-1)
+        WorldBankCommodities(max_retries=-1)
 
 
 @pytest.mark.parametrize(
@@ -250,7 +244,7 @@ def test_landing_page_scrape_is_retried(
     monkeypatch: pytest.MonkeyPatch, slept: list[float]
 ) -> None:
     """URL discovery goes through the same retries as the download."""
-    wb = WorldBankCommodities(cache_dir="")
+    wb = WorldBankCommodities()
     script = _Script(502, requests.ConnectionError("reset"), ok=_PAGE.encode())
     monkeypatch.setattr(wb.session, "get", script)
     assert wb.discover_urls() == {"monthly": _URL}
@@ -258,25 +252,14 @@ def test_landing_page_scrape_is_retried(
     assert slept == [1.0, 2.0]
 
 
-def test_only_the_successful_answer_is_cached(
-    monkeypatch: pytest.MonkeyPatch, slept: list[float], tmp_path: Path
+def test_exhausted_retries_raise(
+    monkeypatch: pytest.MonkeyPatch, slept: list[float]
 ) -> None:
-    """Failed attempts write nothing; the eventual success is cached and reused."""
-    wb, script = _client(monkeypatch, 503, cache_dir=tmp_path)
-    assert _fetch(wb) == _BODY
-    assert (tmp_path / "CMO-monthly.xlsx").read_bytes() == _BODY
-    assert _fetch(wb) == _BODY  # served from the cache
-    assert script.calls == 2
-
-
-def test_exhausted_retries_cache_nothing(
-    monkeypatch: pytest.MonkeyPatch, slept: list[float], tmp_path: Path
-) -> None:
-    """A download that never succeeds leaves the cache empty."""
-    wb, _ = _client(monkeypatch, 503, 503, cache_dir=tmp_path, max_retries=1)
+    """A download that never succeeds raises after the last retry."""
+    wb, script = _client(monkeypatch, 503, 503, max_retries=1)
     with pytest.raises(requests.HTTPError):
         _fetch(wb)
-    assert list(tmp_path.iterdir()) == []
+    assert script.calls == 2
 
 
 def test_retry_wait_backoff_and_jitter() -> None:

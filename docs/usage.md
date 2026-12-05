@@ -1,18 +1,13 @@
 # Usage
 
-Create one client and reuse it; it caches the downloaded workbook on disk and
-parsed frames in memory.
+Create one client and reuse it; it keeps the workbook URLs and parsed frames
+in memory (nothing is stored on disk).
 
 ```python
 from worldbank_commodities import WorldBankCommodities
 
 wb = WorldBankCommodities()
 ```
-
-The workbook cache lives in `~/.cache/worldbank_commodities` by default (the
-`DEFAULT_CACHE_DIR` sentinel, resolved when the client is built). Pass
-`cache_dir="some/dir"` to put it elsewhere, or `cache_dir=None` to turn the
-on-disk cache off.
 
 ## Frequencies
 
@@ -132,8 +127,7 @@ from worldbank_commodities import RATE_LIMIT
 RATE_LIMIT.describe()  # '1 request every 1 s (no published limit; ...)'
 ```
 
-Every request waits its turn, retries included; cache hits send nothing and
-never wait. All clients in one process share the budget for each host, across
+Every request waits its turn, retries included. All clients in one process share the budget for each host, across
 threads. Separate processes are not coordinated, so two scripts running at
 once can send twice as many requests.
 
@@ -154,7 +148,7 @@ the `requests.HTTPError` for that answer at once.
 
 The library logs to the `worldbank_commodities` logger and stays silent until
 you attach a handler. The landing-page scrape and each workbook download (URL,
-HTTP status, timing) and every cache hit or expiry go out at `DEBUG`; one
+HTTP status, timing) go out at `DEBUG`; one
 summary line per download, parsed sheet, export or incremental update goes out
 at `INFO`. The World Bank files need no key, so there is nothing to redact.
 

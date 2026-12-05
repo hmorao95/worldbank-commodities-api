@@ -66,15 +66,15 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 - **pandas**: prefer `.iloc` over `.iat` (`PD`); use `.pivot` not `pivot_table`
   where a duplicate key should raise.
 - **Line length**: formatter targets 88; `E501` allows up to 150.
-- **Cache**: `cache_dir` defaults to the `DEFAULT_CACHE_DIR` sentinel, which
-  the constructor resolves to `~/.cache/worldbank_commodities`; `cache_dir=None` (or `""`)
-  means no on-disk cache. Never resolve the home directory at import time.
+- **No cache**: the client stores no workbooks on disk. Do not add a cache;
+  files are written only by the exports the user asks for (`to_csv`,
+  `update_csv`, ...). The only memos are per client and in memory: the
+  discovered URLs (`_url_cache`) and the parsed frames and series lists
+  (`_frame_cache`, `_meta_cache`).
 - **Imports**: fire is imported lazily inside `main()` on purpose.
 
 ## Tests
 
-- `tests/conftest.py` points `Path.home` at a temporary directory for every
-  test (autouse `fake_home`), so no test touches the real `~/.cache`.
 - Never hit the network. Feed synthetic workbooks by monkeypatching
   `WorldBankCommodities._download_workbook`, or stub `session.get`. See the
   `client` fixture and the `_build_*` helpers in

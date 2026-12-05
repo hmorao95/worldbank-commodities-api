@@ -15,8 +15,8 @@ Concretely, :class:`WorldBankCommodities`:
     (using ``requests``) instead of relying on hardcoded links that expire,
   * downloads the workbooks and parses their awkward multi-row headers into tidy
     ``pandas`` DataFrames, in either long or wide shape,
-  * caches the raw workbook on disk (and parsed frames in memory) so repeat calls
-    are cheap,
+  * keeps parsed frames in memory for the life of the client (nothing is
+    stored on disk; a new client downloads the workbooks again),
   * exposes commodity metadata, name/date filtering, CSV export, and incremental
     "only fetch what changed" helpers.
 
@@ -49,17 +49,16 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
     annotations,
 )
 
-import enum  # Defines the DEFAULT_CACHE_DIR sentinel.
 import inspect  # Finds the CLI's boolean and name parameters.
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
-import logging  # Reports downloads, cache hits and parsing progress.
+import logging  # Reports downloads and parsing progress.
 import random  # Jitters the retry backoff so clients do not retry in lockstep.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
 import sys  # Writes clean CLI error messages to stderr.
 import threading  # Lets threads share one request budget per host.
-import time  # Cache freshness (mtime), request timing and retry waits.
+import time  # Request timing and retry waits.
 from dataclasses import dataclass  # Builds the immutable Commodity value type.
-from pathlib import Path  # Cross-platform filesystem paths for the cache/CSVs.
+from pathlib import Path  # Cross-platform filesystem paths for the CSVs.
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
 from urllib.parse import urlsplit  # Finds the host a request goes to.
 
@@ -76,7 +75,6 @@ if TYPE_CHECKING:
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
 __all__ = [
-    "DEFAULT_CACHE_DIR",
     "RATE_LIMIT",
     "Commodity",
     "RateLimit",
@@ -84,34 +82,6 @@ __all__ = [
     "WorldBankCommodities",
 ]
 
-
-class _DefaultCacheDir(enum.Enum):
-    """
-    Type of :data:`DEFAULT_CACHE_DIR`, the default ``cache_dir`` argument.
-
-    A one-member enum rather than a ``Path``, so the home directory is looked up
-    when a client is built rather than when the module is imported.
-    """
-
-    DEFAULT = "default"
-
-    def __repr__(self) -> str:
-        """
-        Show the public name in signatures and ``help()``.
-
-        Returns:
-            str: ``"DEFAULT_CACHE_DIR"``.
-        """
-        return "DEFAULT_CACHE_DIR"
-
-
-DEFAULT_CACHE_DIR = _DefaultCacheDir.DEFAULT
-"""
-Default ``cache_dir``: cache in ``~/.cache/worldbank_commodities``.
-
-The home directory is resolved when the client is constructed, not at import.
-Pass ``cache_dir=None`` (or ``""``) instead to turn the on-disk cache off.
-"""
 
 # Official Commodity Markets landing page. We scrape it for the current workbook
 # links rather than hardcoding URLs, because the World Bank rotates the hash in
@@ -456,21 +426,14 @@ class WorldBankCommodities:
     Client for downloading and parsing World Bank Pink Sheet price data.
 
     This class is the main entry point of the package. A single instance can
-    discover the current workbook URLs, download and cache the workbooks, parse
-    them into tidy DataFrames, and serve incremental "only what changed" updates.
-    Network access, on-disk caching and in-memory memoisation are all handled
-    internally, so most callers only ever touch :meth:`list_commodities`,
+    discover the current workbook URLs, download the workbooks, parse them into
+    tidy DataFrames, and serve incremental "only what changed" updates. Network
+    access and in-memory memoisation are handled internally (nothing is stored
+    on disk), so most callers only ever touch :meth:`list_commodities`,
     :meth:`get_prices`, :meth:`to_csv`, :meth:`update_csv` and
     :meth:`new_observations`.
 
     Args:
-        cache_dir (str | Path | None): Directory used to cache the downloaded
-            Excel workbooks. Defaults to :data:`DEFAULT_CACHE_DIR`, i.e.
-            ``~/.cache/worldbank_commodities`` (resolved when the client is
-            built). ``None`` (or ``""``) disables on-disk caching entirely.
-        cache_ttl_hours (float): How long a cached workbook is considered fresh.
-            The Pink Sheet updates monthly, so the 24-hour default rarely serves
-            stale data while still avoiding needless downloads.
         timeout (float): Per-request timeout in seconds for both the page scrape
             and the workbook download.
         session (requests.Session | None): Optional pre-configured session, for
@@ -518,26 +481,19 @@ class WorldBankCommodities:
 
     def __init__(
         self,
-        cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
-        cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
         session: requests.Session | None = None,
         max_retries: int = _MAX_RETRIES,
         requests_per_second: float | None = None,
     ) -> None:
         """
-        Initialise the client and prepare the cache directory and session.
+        Initialise the client and its session.
 
         See the class docstring for a description of each argument. The
-        constructor performs no network access; it only sets up the cache
-        location, the HTTP session (adding a browser-like User-Agent) and the
-        in-memory caches.
+        constructor performs no network access; it only sets up the HTTP
+        session (adding a browser-like User-Agent) and the in-memory memos.
 
         Args:
-            cache_dir (str | Path | None): Where to cache workbooks; omit it
-                (or pass :data:`DEFAULT_CACHE_DIR`) for the default, ``None``
-                to disable disk caching.
-            cache_ttl_hours (float): Freshness window for cached workbooks.
             timeout (float): Per-request timeout in seconds.
             session (requests.Session | None): Optional pre-built HTTP session.
                 A User-Agent you set on it is kept; the ``requests`` default
@@ -557,19 +513,6 @@ class WorldBankCommodities:
         self.max_retries = max_retries
         # Every request (each retry included) waits on this throttle first.
         self._throttle = _Throttle(requests_per_second, RATE_LIMIT)
-        # A literal ``None`` means "use the default per-user cache directory";
-        # any other falsy value (e.g. "") disables caching below.
-        # None (or any falsy value) disables the cache; the sentinel default is
-        # resolved here, not at import, so a patched ``Path.home`` is honoured.
-        if isinstance(cache_dir, _DefaultCacheDir):
-            cache_dir = Path.home() / ".cache" / "worldbank_commodities"
-        self.cache_dir = Path(cache_dir) if cache_dir else None
-        # Create the directory up front so later writes never race on it.
-        if self.cache_dir:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-
-        # Store the TTL in seconds because that is what ``time.time()`` returns.
-        self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
         self.session = session or requests.Session()
         # A new Session already names itself "python-requests/x.y.z", so only
@@ -579,7 +522,7 @@ class WorldBankCommodities:
         if current is None or current == requests.utils.default_user_agent():
             self.session.headers["User-Agent"] = _USER_AGENT
 
-        # In-memory memoisation so repeated calls within one process are free:
+        # In-memory memoisation for the life of this client (never on disk):
         # discovered URLs, parsed long frames, and per-frequency commodity lists.
         self._url_cache: dict[str, str] = {}
         self._frame_cache: dict[str, pd.DataFrame] = {}
@@ -742,16 +685,13 @@ class WorldBankCommodities:
         return urls[key]
 
     # ------------------------------------------------------------------ #
-    # Download + cache
+    # Download
     # ------------------------------------------------------------------ #
     def _download_workbook(self, freq: str) -> bytes:
         """
-        Return the raw workbook bytes for a frequency, using the disk cache.
+        Download the raw workbook bytes for a frequency.
 
-        A fresh copy (younger than the configured TTL) on disk is reused; a cache
-        miss or an expired file triggers a download that is then persisted for
-        next time. Caching is skipped entirely when the client was built without
-        a cache directory.
+        Every call downloads the workbook; nothing is stored on disk.
 
         Args:
             freq (str): One of the keys in :attr:`_SHEETS`.
@@ -759,30 +699,13 @@ class WorldBankCommodities:
         Returns:
             bytes: The ``.xlsx`` workbook file contents.
         """
-        # Monthly and both annual variants share one workbook file each, so the
-        # cache is keyed by "monthly" / "annual" rather than by ``freq``.
+        # Monthly and both annual variants share one workbook file each.
         key = "annual" if freq.startswith("annual") else "monthly"
-        cache_file = self.cache_dir / f"CMO-{key}.xlsx" if self.cache_dir else None
-
-        # Reuse the cached copy while it is still within its freshness window.
-        if cache_file and cache_file.exists():
-            age = time.time() - cache_file.stat().st_mtime
-            if age < self.cache_ttl_seconds:
-                _log.debug("Cache hit: %s (age %.0fs)", cache_file.name, age)
-                return cache_file.read_bytes()
-            _log.debug("Cache expired: %s (age %.0fs)", cache_file.name, age)
-
-        # Cache miss or stale file: download a fresh copy and persist it so the
-        # next call (in this or a later process) can reuse it.
-        # Only a successful answer gets past ``raise_for_status``, so a failed
-        # download is never cached.
         url = self._resolve_url(freq)
         resp = self._get(url)
         resp.raise_for_status()
         content = resp.content
         _log.info("Downloaded the %s workbook (%d bytes)", key, len(content))
-        if cache_file:
-            cache_file.write_bytes(content)
         return content
 
     # ------------------------------------------------------------------ #
@@ -872,8 +795,8 @@ class WorldBankCommodities:
         Download, parse and memoise a price or index table for a frequency.
 
         This is the workhorse that ties the download, header detection and
-        reshaping steps together, then caches the result in memory so subsequent
-        calls for the same frequency and kind are instant.
+        reshaping steps together, then keeps the result in memory so subsequent
+        calls on this client for the same frequency and kind are instant.
 
         Args:
             freq (str): One of the keys in :attr:`_SHEETS`.

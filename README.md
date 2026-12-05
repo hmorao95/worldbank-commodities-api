@@ -25,7 +25,8 @@ wrapper handles that for you:
   so there are no hardcoded links that break every month.
 - Parses the awkward multi-row-header sheets into tidy `pandas` DataFrames (long
   or wide), detecting the units row automatically.
-- Caches the raw workbook on disk (24 h TTL) so repeat calls are fast.
+- Keeps no copy on disk: a new client downloads the workbooks again, and one
+  client keeps the sheets it has parsed in memory.
 - Keeps to one request per second per host and retries transient failures
   (rate limiting, 5xx, dropped connections) with exponential backoff; see
   [Request limits](#request-limits).
@@ -192,22 +193,13 @@ What the options mean:
   for a side-by-side spreadsheet. Run `wb.list_commodities()` to see the exact
   names.
 
-### Cache
+### Downloads and memory
 
-Downloaded workbooks are cached on disk and reused for `cache_ttl_hours` (24 by default).
-`cache_dir` chooses where:
-
-```python
-from worldbank_commodities import DEFAULT_CACHE_DIR, WorldBankCommodities
-
-WorldBankCommodities()  # default: ~/.cache/worldbank_commodities
-WorldBankCommodities(cache_dir=DEFAULT_CACHE_DIR)  # the same, spelled out
-WorldBankCommodities(cache_dir="my_cache")  # a directory of your choice
-WorldBankCommodities(cache_dir=None)  # no on-disk cache
-```
-
-The default directory is resolved when the client is built. The CLI always
-caches in the default directory.
+Nothing is stored on disk: the workbooks are downloaded when a client first
+needs them, and a new client (or a new CLI run) downloads them again. Within
+one client, the workbook URLs and each parsed sheet are kept in memory, so
+repeated calls for the same sheet (prices or indices, one frequency) do not
+download again.
 
 ### Tidy output
 
@@ -264,8 +256,7 @@ timeouts. It waits about 1s, 2s, 4s and 8s between attempts (jittered by up to
 429 or 503 (honoured in full up to 120s; a longer one is not retried), for up
 to five attempts in all. Other 4xx
 answers fail at once. When the retries run out, the same `requests.HTTPError`
-(or connection error) as before is raised. Only successful downloads are
-cached. Each retry is logged at `WARNING` on the `worldbank_commodities` logger:
+(or connection error) as before is raised. Each retry is logged at `WARNING` on the `worldbank_commodities` logger:
 
 ```text
 Retrying GET https://thedocs.worldbank.org/.../CMO-Historical-Data-Monthly.xlsx in 2.0s (attempt 3/5): HTTP 503
@@ -294,8 +285,7 @@ from worldbank_commodities import RATE_LIMIT
 RATE_LIMIT.describe()  # '1 request every 1 s (no published limit; ...)'
 ```
 
-Every request waits its turn, retries included; cache hits send nothing and
-never wait. All clients in one process share the budget for each host, across
+Every request waits its turn, retries included. All clients in one process share the budget for each host, across
 threads. Separate processes are not coordinated, so two scripts running at
 once can send twice as many requests.
 
@@ -416,8 +406,6 @@ folder; pass a path with a directory to write elsewhere.
 
 ```python
 WorldBankCommodities(
-    cache_dir=DEFAULT_CACHE_DIR,
-    cache_ttl_hours=24.0,
     timeout=60.0,
     session=None,
     max_retries=4,
@@ -506,7 +494,7 @@ wb.new_observations("commodities_monthly.csv", freq="monthly")
 
 The library logs to the `worldbank_commodities` logger and stays silent until
 you attach a handler. The landing-page scrape and each workbook download (URL,
-HTTP status, timing) and every cache hit or expiry go out at `DEBUG`; one
+HTTP status, timing) go out at `DEBUG`; one
 summary line per download, parsed sheet, export or incremental update goes out
 at `INFO`. The World Bank files need no key, so there is nothing to redact.
 

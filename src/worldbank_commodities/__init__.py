@@ -11,8 +11,6 @@ Exports:
     Commodity: Immutable metadata (name and unit) for one price series.
     WorldBankCommodities: The main client for discovering, downloading and
         parsing the price workbooks.
-    DEFAULT_CACHE_DIR: Default ``cache_dir`` (``~/.cache/worldbank_commodities``); pass
-        ``cache_dir=None`` instead to turn the on-disk cache off.
     RATE_LIMIT: The request limit the client keeps to (one request per
         second per host; the World Bank publishes no number).
     RateLimit: The type of :data:`RATE_LIMIT`.
@@ -23,7 +21,6 @@ Exports:
 from __future__ import annotations
 
 from worldbank_commodities.core import (
-    DEFAULT_CACHE_DIR,
     RATE_LIMIT,
     Commodity,
     RateLimit,
@@ -33,7 +30,6 @@ from worldbank_commodities.core import (
 )
 
 __all__ = [
-    "DEFAULT_CACHE_DIR",
     "RATE_LIMIT",
     "Commodity",
     "RateLimit",

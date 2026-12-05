@@ -21,13 +21,13 @@ def _sent_user_agent(client: WorldBankCommodities) -> str | bytes:
 
 def test_own_session_sends_the_browser_like_user_agent() -> None:
     """A client that builds its own session replaces the requests default."""
-    client = WorldBankCommodities(cache_dir=None)
+    client = WorldBankCommodities()
     assert _sent_user_agent(client) == core._USER_AGENT
 
 
 def test_untouched_caller_session_sends_the_browser_like_user_agent() -> None:
     """A caller's session still on the requests default is replaced too."""
-    client = WorldBankCommodities(cache_dir=None, session=requests.Session())
+    client = WorldBankCommodities(session=requests.Session())
     assert _sent_user_agent(client) == core._USER_AGENT
 
 
@@ -35,7 +35,7 @@ def test_caller_user_agent_is_kept() -> None:
     """A User-Agent the caller set, in any letter case, is left alone."""
     session = requests.Session()
     session.headers["user-agent"] = "my-pipeline/2.0"
-    client = WorldBankCommodities(cache_dir=None, session=session)
+    client = WorldBankCommodities(session=session)
     assert _sent_user_agent(client) == "my-pipeline/2.0"
 
 
@@ -43,5 +43,5 @@ def test_missing_user_agent_is_filled_in() -> None:
     """A caller's session with no User-Agent at all gets the browser-like one."""
     session = requests.Session()
     del session.headers["User-Agent"]
-    client = WorldBankCommodities(cache_dir=None, session=session)
+    client = WorldBankCommodities(session=session)
     assert _sent_user_agent(client) == core._USER_AGENT
