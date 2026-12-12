@@ -1,4 +1,4 @@
-"""Sphinx configuration for the worldbank-commodities-api documentation site."""
+"""Sphinx configuration for the worldbank-commodities-client documentation site."""
 
 from __future__ import annotations
 
@@ -43,6 +43,6 @@ intersphinx_mapping = {
 html_theme = "pydata_sphinx_theme"
 html_title = "worldbank-commodities"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/worldbank-commodities-api",
+    "github_url": "https://github.com/hmorao95/worldbank-commodities-client",
     "navigation_with_keys": True,
 }

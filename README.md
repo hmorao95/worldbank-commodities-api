@@ -1,8 +1,8 @@
 # worldbank-commodities
 
 [![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
-[![Docs](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/docs.yml)
-[![CI](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/worldbank-commodities-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-client/actions/workflows/docs.yml)
+[![CI](https://github.com/hmorao95/worldbank-commodities-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-client/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -36,7 +36,7 @@ wrapper handles that for you:
 
 No API key required; the data is public.
 
-Full documentation: <https://hmorao95.github.io/worldbank-commodities-api/>.
+Full documentation: <https://hmorao95.github.io/worldbank-commodities-client/>.
 
 ## Coverage
 
@@ -74,8 +74,8 @@ Then:
 
 ```bash
 # 1. Get the code
-git clone https://github.com/hmorao95/worldbank-commodities-api.git
-cd worldbank-commodities-api
+git clone https://github.com/hmorao95/worldbank-commodities-client.git
+cd worldbank-commodities-client
 
 # 2. Install it (uv creates a .venv and pulls dependencies; no manual Python setup)
 uv sync
@@ -619,7 +619,7 @@ it if needed).
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format) or the
-[GitHub releases](https://github.com/hmorao95/worldbank-commodities-api/releases)
+[GitHub releases](https://github.com/hmorao95/worldbank-commodities-client/releases)
 for per-version notes.
 
 ## Citation
