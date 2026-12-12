@@ -21,9 +21,9 @@ dependencies = [
 polars = ["polars>=1.0"]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/worldbank-commodities-api"
-Repository = "https://github.com/hmorao95/worldbank-commodities-api"
-Documentation = "https://hmorao95.github.io/worldbank-commodities-api/"
+Homepage = "https://github.com/hmorao95/worldbank-commodities-client"
+Repository = "https://github.com/hmorao95/worldbank-commodities-client"
+Documentation = "https://hmorao95.github.io/worldbank-commodities-client/"
 "Data source" = "https://www.worldbank.org/en/research/commodity-markets"
 
 [project.scripts]

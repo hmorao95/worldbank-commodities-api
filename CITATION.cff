@@ -13,8 +13,8 @@ authors:
 version: "0.10.0"
 date-released: "2026-12-05"
 license: MIT
-repository-code: "https://github.com/hmorao95/worldbank-commodities-api"
-url: "https://github.com/hmorao95/worldbank-commodities-api"
+repository-code: "https://github.com/hmorao95/worldbank-commodities-client"
+url: "https://github.com/hmorao95/worldbank-commodities-client"
 identifiers:
   - type: url
     value: "https://pypi.org/project/worldbank-commodities/"
