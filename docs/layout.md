@@ -1,3 +1,6 @@
 # Layout
 
---8<-- "README.md:layout"
+```{include} ../README.md
+:start-after: <!-- docs-layout-start -->
+:end-before: <!-- docs-layout-end -->
+```

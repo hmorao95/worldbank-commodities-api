@@ -523,7 +523,7 @@ kept in `--log-file`).
 
 ## Layout
 
-<!-- --8<-- [start:layout] -->
+<!-- docs-layout-start -->
 
 The package does not depend on wrapkit but follows the [layout of the
 wrapkit-based wrappers](https://github.com/hmorao95/wrapkit#wrapper-layout):
@@ -561,10 +561,10 @@ tests/
   test_retries.py     Tests for the retry policy of `WorldBankCommodities`.
   test_user_agent.py  Tests for the User-Agent that `WorldBankCommodities`
                       sends.
-docs/                 MkDocs site.
+docs/                 Sphinx site.
 ```
 
-<!-- --8<-- [end:layout] -->
+<!-- docs-layout-end -->
 
 ## Development
 

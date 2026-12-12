@@ -45,6 +45,11 @@ dev = [
     # rtcompat: the runtime for CPUs without AVX2 (the stock one crashes there).
     "polars[rtcompat]>=1.0",
 ]
+docs = [
+    "sphinx>=7.3",
+    "pydata-sphinx-theme>=0.15",
+    "myst-parser>=3.0",
+]
 typing = [
     "pandas-stubs>=2.2",
     "types-openpyxl>=3.1",

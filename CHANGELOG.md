@@ -10,11 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 ### Changed
 
 - The documentation moved from Read the Docs to GitHub Pages, at
-  <https://hmorao95.github.io/worldbank-commodities-api/>. A Docs workflow
-  builds the MkDocs site on every push and pull request and publishes it from
-  `main`; the docs build left the CI workflow. The site gains a Layout page,
-  taken from the new Layout section of the README, and the package metadata
-  links the documentation.
+  <https://hmorao95.github.io/worldbank-commodities-api/>, and from MkDocs to
+  Sphinx with the PyData theme and MyST Markdown, like the other wrappers. A
+  Docs workflow builds the site with warnings as errors on every push and
+  pull request and publishes it from `main`; the docs build left the CI
+  workflow and the `docs` dependency group replaces `docs/requirements.txt`.
+  The API reference now also covers `frames` and `cli`, and the site gains a
+  Layout page, taken from the new Layout section of the README. The package
+  metadata links the documentation.
 - Code moved to the standard wrapper layout: `core.py` is split into
   `cli.py` (the command line), `client.py` (`WorldBankCommodities`,
   `RATE_LIMIT`, the throttle and retries), `exceptions.py`

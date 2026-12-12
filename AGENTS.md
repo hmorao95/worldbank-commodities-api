@@ -53,7 +53,7 @@ CI runs exactly these; run them locally first:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run codespell src tests README.md CHANGELOG.md
+uv run codespell src tests docs README.md CHANGELOG.md
 uv run deptry src
 uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
 uv run mypy                                             # strict
@@ -62,6 +62,18 @@ uv run pytest                                           # also checks pyproject 
 
 `uv run pytest` also enforces test coverage >= 93% (`fail_under` in
 `[tool.coverage.report]`).
+
+The Docs workflow builds the Sphinx site in `docs/` with warnings as errors
+and publishes it to GitHub Pages on pushes to `main`:
+
+```bash
+uv sync --group docs
+uv run sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+`docs/layout.md` includes the README's Layout section, between the
+`<!-- docs-layout-start -->` and `<!-- docs-layout-end -->` markers; edit that
+text in the README and keep the markers.
 
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
 wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
