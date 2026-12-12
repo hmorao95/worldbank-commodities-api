@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Contributor tooling: the pre-commit hooks are pinned to commit SHAs and
+  now also validate `pyproject.toml`, check that `uv.lock` is current and
+  lint the GitHub workflows (zizmor, actionlint, check-github-workflows);
+  the mypy hook runs `uv run mypy`, at the locked version.
+  `.gitattributes` and `.editorconfig` set line endings and whitespace, a
+  pull-request template was added, and `CLAUDE.md` now only points to
+  `AGENTS.md`.
+
+### Security
+
+- The GitHub Actions in the workflows are pinned to commit SHAs, checkouts
+  no longer keep the job's token, workflows default to read-only permissions
+  (only the jobs that need more get it), and Dependabot waits seven days
+  after a release before proposing it.
+
 ## [0.10.0] - 2026-12-05
 
 ### Removed
