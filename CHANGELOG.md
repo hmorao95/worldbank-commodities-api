@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
 ### Changed
 
 - Renamed the GitHub repository from `worldbank-commodities-api` to
@@ -43,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Removed
 
+- The `worldbank_commodities.core` module, whose code moved to the modules
+  listed above. It was never documented; import from `worldbank_commodities`
+  instead.
 - The Codecov upload and badge. The repository never had an upload token, so
   every upload was refused and the badge only ever showed "unknown". Coverage
   is still enforced by `uv run pytest`, which fails below 93%
@@ -408,7 +413,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.9.1...v0.9.2
