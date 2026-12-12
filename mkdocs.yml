@@ -1,6 +1,6 @@
 site_name: worldbank-commodities
 site_description: Extract World Bank Pink Sheet commodity price data as tidy pandas DataFrames.
-site_url: https://worldbank-commodities.readthedocs.io/
+site_url: https://hmorao95.github.io/worldbank-commodities-api/
 repo_url: https://github.com/hmorao95/worldbank-commodities-api
 repo_name: hmorao95/worldbank-commodities-api
 docs_dir: docs
@@ -46,9 +46,12 @@ markdown_extensions:
       permalink: true
   - pymdownx.highlight
   - pymdownx.superfences
+  - pymdownx.snippets:
+      check_paths: true
 
 nav:
   - Home: index.md
   - Installation: installation.md
   - Usage: usage.md
+  - Layout: layout.md
   - API reference: api.md

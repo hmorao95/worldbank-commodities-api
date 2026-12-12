@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- The documentation moved from Read the Docs to GitHub Pages, at
+  <https://hmorao95.github.io/worldbank-commodities-api/>. A Docs workflow
+  builds the MkDocs site on every push and pull request and publishes it from
+  `main`; the docs build left the CI workflow. The site gains a Layout page,
+  taken from the new Layout section of the README, and the package metadata
+  links the documentation.
 - Code moved to the standard wrapper layout: `core.py` is split into
   `cli.py` (the command line), `client.py` (`WorldBankCommodities`,
   `RATE_LIMIT`, the throttle and retries), `exceptions.py`
