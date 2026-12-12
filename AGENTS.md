@@ -13,9 +13,22 @@ CSV/Excel/Parquet/JSON export, plus a python-fire CLI.
 
 Layout:
 
-- `src/worldbank_commodities/`: the package (`core.py` is the whole
-  implementation; `__init__.py` re-exports; `__main__.py` enables `python -m`).
-- `tests/`: network-mocked pytest suite (no downloads).
+- `src/worldbank_commodities/`: the package.
+  - `__init__.py`: re-exports the public API and holds `__version__`.
+  - `__main__.py`: only enables `python -m worldbank_commodities` (runs
+    `cli.cli`).
+  - `cli.py`: the Fire CLI (`_Cli`, `main()`), its logging setup and the
+    console-script entry point `cli()`.
+  - `client.py`: `WorldBankCommodities`, the only module that makes HTTP
+    requests, with `RATE_LIMIT`, the per-host throttle and the retry policy.
+  - `exceptions.py`: `RateLimitError`.
+  - `models.py`: the `RateLimit` and `Commodity` value types.
+  - `frames.py`: pure reshaping helpers (period bounds, name matching, the
+    tidy shape, polars output, numbers).
+- `tests/`: network-mocked pytest suite (no downloads), one `test_<module>.py`
+  per module, plus `test_rate_limit.py`, `test_retries.py` and
+  `test_user_agent.py` for the client. `helpers.py` holds the synthetic
+  workbook helpers; `conftest.py` the shared fixtures.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 
 ## Setup
@@ -115,8 +128,8 @@ versions in `uv.lock` if it moved them past those.
 
 - Never hit the network. Feed synthetic workbooks by monkeypatching
   `WorldBankCommodities._download_workbook`, or stub `session.get`. See the
-  `client` fixture and the `_build_*` helpers in
-  `tests/test_worldbank_commodities.py`.
+  `client` fixture in `tests/conftest.py` and the `_build_*` helpers there and
+  in `tests/test_client.py`.
 - CLI tests drive fire directly: `fire.Fire(cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
@@ -137,13 +150,14 @@ versions in `uv.lock` if it moved them past those.
   1. move the `[Unreleased]` changelog items under a new `## [X.Y.Z] - <date>`
      section and update the compare links at the bottom;
   2. bump the version in **`pyproject.toml`**, **`CITATION.cff`**, the README
-     citation line, and **`uv.lock`** (`uv lock`);
+     citation line, `__version__` in `src/worldbank_commodities/__init__.py`,
+     and **`uv.lock`** (`uv lock`);
   3. commit, push, wait for CI;
   4. `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
 - Publishing is automatic: a published GitHub release triggers
   `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI Trusted
-  Publishing, no token). The publish job re-checks that the tag, `pyproject` and
-  `CITATION` versions all agree before uploading.
+  Publishing, no token). The publish job re-checks that the tag, `pyproject`,
+  `CITATION` and `__version__` versions all agree before uploading.
 
 ## Python version
 

@@ -14,7 +14,8 @@ import time
 import pytest
 import requests
 
-from worldbank_commodities import WorldBankCommodities, core
+from worldbank_commodities import WorldBankCommodities
+from worldbank_commodities import client as client_module
 
 _URL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Monthly.xlsx"
 _BODY = b"workbook bytes"
@@ -61,14 +62,14 @@ def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record sleeps instead of sleeping; pin the jitter to 1."""
     waits: list[float] = []
     monkeypatch.setattr(time, "sleep", waits.append)
-    monkeypatch.setattr(core, "_jitter", lambda: 1.0)
+    monkeypatch.setattr(client_module, "_jitter", lambda: 1.0)
     return waits
 
 
 def _client(
     monkeypatch: pytest.MonkeyPatch,
     *steps: _Step,
-    max_retries: int = core._MAX_RETRIES,
+    max_retries: int = client_module._MAX_RETRIES,
 ) -> tuple[WorldBankCommodities, _Script]:
     """A client whose session plays ``steps``; the workbook URL is pre-discovered."""
     wb = WorldBankCommodities(max_retries=max_retries)
@@ -265,8 +266,8 @@ def test_exhausted_retries_raise(
 def test_retry_wait_backoff_and_jitter() -> None:
     """Unpatched: about 1, 2, 4, 8s (within the jitter), capped at 30s."""
     for attempt, base in enumerate([1.0, 2.0, 4.0, 8.0, 16.0], start=1):
-        wait = core._retry_wait(attempt, None, None)
+        wait = client_module._retry_wait(attempt, None, None)
         assert 0.8 * base <= wait <= 1.2 * base
-    assert core._retry_wait(10, 503, None) == pytest.approx(30.0)
-    assert core._retry_wait(1, 503, " 3 ") == pytest.approx(3.0)
-    assert core._retry_wait(1, 429, "300") == pytest.approx(120.0)
+    assert client_module._retry_wait(10, 503, None) == pytest.approx(30.0)
+    assert client_module._retry_wait(1, 503, " 3 ") == pytest.approx(3.0)
+    assert client_module._retry_wait(1, 429, "300") == pytest.approx(120.0)

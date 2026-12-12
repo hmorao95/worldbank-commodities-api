@@ -1,5 +1,5 @@
 """
-Client and helpers for extracting World Bank "Pink Sheet" commodity prices.
+The Pink Sheet client: :class:`WorldBankCommodities`.
 
 This module wraps the World Bank Commodity Markets ("Pink Sheet") datasets, which
 are published as Excel workbooks rather than a queryable API. The World Bank
@@ -7,7 +7,8 @@ distributes monthly and annual price series for crude oil, natural gas, coal,
 metals, precious metals, fertilizers and a broad range of agricultural products,
 but the download URLs embed a hash that changes every month, and the worksheets
 carry several title rows plus a two-row (name and unit) header. This module
-hides all of that behind a small, typed client.
+hides all of that behind a small, typed client. It is the only module that
+makes HTTP requests.
 
 Concretely, :class:`WorldBankCommodities`:
 
@@ -20,8 +21,8 @@ Concretely, :class:`WorldBankCommodities`:
   * exposes commodity metadata, name/date filtering, CSV export, and incremental
     "only fetch what changed" helpers.
 
-The module also defines a small :class:`_Cli` facade that `python-fire
-<https://github.com/google/python-fire>`_ turns into a command-line interface.
+The module also holds the request limit (:data:`RATE_LIMIT`), the per-host
+throttle every client shares, and the retry policy.
 
 Data source (public, no API key required):
     https://www.worldbank.org/en/research/commodity-markets
@@ -38,32 +39,33 @@ Example:
     ...     wide=True,
     ... )
     >>> wb.to_csv("commodities_monthly.csv", freq="monthly")
-
-Command line:
-    worldbank-commodities list-commodities
-    worldbank-commodities to-csv prices.csv --freq monthly
-    worldbank-commodities update-csv prices.csv --freq monthly
 """
 
-from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
-    annotations,
-)
+from __future__ import annotations
 
-import inspect  # Finds the CLI's boolean and name parameters.
 import io  # Wraps the downloaded workbook bytes as a file object for pandas.
 import logging  # Reports downloads and parsing progress.
 import random  # Jitters the retry backoff so clients do not retry in lockstep.
 import re  # Extracts workbook links and matches the "(unit)" header cells.
-import sys  # Writes clean CLI error messages to stderr.
 import threading  # Lets threads share one request budget per host.
 import time  # Request timing and retry waits.
-from dataclasses import dataclass  # Builds the immutable Commodity value type.
 from pathlib import Path  # Cross-platform filesystem paths for the CSVs.
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
 from urllib.parse import urlsplit  # Finds the host a request goes to.
 
 import pandas as pd  # The core tabular data type used throughout the module.
 import requests  # HTTP client for scraping the page and downloading workbooks.
+
+from worldbank_commodities.exceptions import RateLimitError
+from worldbank_commodities.frames import (
+    _as_polars,
+    _key_strings,
+    _name_mask,
+    _period_end,
+    _to_numeric,
+    _to_tidy,
+)
+from worldbank_commodities.models import Commodity, RateLimit
 
 if TYPE_CHECKING:
     # Imported only for type checking to keep the runtime import graph small;
@@ -73,25 +75,18 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (``_as_polars``).
     import polars as pl
 
-# Only the public surface is exported; helpers and the CLI facade stay private.
-__all__ = [
-    "RATE_LIMIT",
-    "Commodity",
-    "RateLimit",
-    "RateLimitError",
-    "WorldBankCommodities",
-]
-
 
 # Official Commodity Markets landing page. We scrape it for the current workbook
 # links rather than hardcoding URLs, because the World Bank rotates the hash in
 # each URL every month, which would otherwise break the client on every update.
 _LANDING_PAGE = "https://www.worldbank.org/en/research/commodity-markets"
 
+
 # Matches the absolute ".xlsx" links to the Pink Sheet workbooks on that page.
 # The character class stops the match at the first quote, angle bracket or space
 # so surrounding HTML is not captured.
 _XLSX_RE = re.compile(r"https://thedocs\.worldbank\.org[^\"'<> ]+\.xlsx")
+
 
 # Some World Bank endpoints reject requests that lack a browser-like User-Agent,
 # so we always send one to avoid being served an error page instead of the file.
@@ -100,18 +95,31 @@ _USER_AGENT = (
     "+https://www.worldbank.org/en/research/commodity-markets)"
 )
 
+
 # Retry policy. Rate limiting (429) and server-side hiccups (5xx gateway and
 # availability errors) are retried; every other 4xx means the request itself is
 # wrong and fails at once.
 _MAX_RETRIES = 4  # retries after the first attempt, so five attempts in all
+
+
 _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
 # Statuses whose numeric ``Retry-After`` header sets the wait.
 _RETRY_AFTER_STATUSES = frozenset({429, 503})
+
+
 _RETRY_BACKOFF = 1.0  # first wait in seconds; doubled for each further retry
+
+
 _RETRY_MAX_WAIT = 30.0  # cap on any single backoff wait
+
+
 # Longest server ``Retry-After`` that is waited out in full. A longer one is not
 # retried early: the answer is returned (and raised by ``raise_for_status``).
 _RETRY_MAX_RETRY_AFTER = 120.0
+
+
 # Transport failures worth another try (a refused or dropped connection, a
 # timeout, a truncated body); anything else, such as a malformed URL, is not.
 _RETRY_ERRORS = (
@@ -119,63 +127,6 @@ _RETRY_ERRORS = (
     requests.Timeout,
     requests.exceptions.ChunkedEncodingError,
 )
-
-
-class RateLimitError(ValueError):
-    """A caller asked for a faster request rate than :data:`RATE_LIMIT` allows."""
-
-
-@dataclass(frozen=True)
-class RateLimit:
-    """
-    A request limit and where it is stated.
-
-    The client spaces its requests to each host by at least :attr:`interval`
-    seconds. It is a small local copy of the ``RateLimit`` of the author's
-    ``wrapkit`` package: this package is published on PyPI and so cannot depend
-    on ``wrapkit``, which is only installable from git.
-
-    Attributes:
-        requests_per_second (float): Fastest rate allowed.
-        source (str): Where the limit is stated, or why it was chosen.
-    """
-
-    requests_per_second: float
-    source: str = ""
-
-    def __post_init__(self) -> None:
-        """
-        Reject a rate that is not positive.
-
-        Raises:
-            ValueError: If ``requests_per_second`` is zero, negative or NaN.
-        """
-        if not self.requests_per_second > 0:
-            msg = (
-                "RateLimit.requests_per_second must be positive, "
-                f"got {self.requests_per_second!r}."
-            )
-            raise ValueError(msg)
-
-    @property
-    def interval(self) -> float:
-        """
-        Minimum seconds between two requests to the same host.
-
-        Returns:
-            float: ``1 / requests_per_second``.
-        """
-        return 1.0 / self.requests_per_second
-
-    def describe(self) -> str:
-        """
-        Return the limit in words, for error messages.
-
-        Returns:
-            str: For example ``"1 request every 1 s (no published limit; ...)"``.
-        """
-        text = f"1 request every {self.interval:g} s"
-        return f"{text} ({self.source})" if self.source else text
 
 
 #: The request limit this client keeps to, per host (``www.worldbank.org`` for
@@ -204,6 +155,8 @@ class _HostState:
 # One state per host, so every client in this process (and every thread)
 # draws on the same budget for that host.
 _HOSTS: dict[str, _HostState] = {}
+
+
 _HOSTS_LOCK = threading.Lock()
 
 
@@ -272,30 +225,13 @@ class _Throttle:
             state.last = time.monotonic()
 
 
-# Tokens the World Bank uses in the sheets to mean "not available"; each must be
-# converted to NaN. The ellipsis shows up both as the proper Unicode character
-# and as a mojibake replacement byte, depending on the workbook's encoding, so
-# both are listed here.
-# Coarse end bounds read as whole periods by _period_end: "2005", "2005-06",
-# "2005-Q2" (also "2005Q2").
-_PERIOD_RE = re.compile(
-    r"(?P<year>\d{4})(?:-(?P<month>0[1-9]|1[0-2])|-?[Qq](?P<quarter>[1-4]))?"
-)
-
-_NA_TOKENS = {"", "..", "...", "…", "�", "n/a", "na", "-"}
-
 # The package logger. As a library it only emits records; the NullHandler keeps
 # them silent until an application (or the CLI, see ``_configure_logging``)
 # attaches a handler, e.g. ``logging.getLogger("worldbank_commodities").setLevel("DEBUG")``.
 _log = logging.getLogger("worldbank_commodities")
+
+
 _log.addHandler(logging.NullHandler())
-
-# Levels accepted by the CLI's ``--log-level`` flag.
-_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
-
-# Marks the handlers the CLI installs, so reconfiguring replaces them instead of
-# stacking duplicates.
-_CLI_HANDLER_FLAG = "_worldbank_commodities_cli_handler"
 
 
 def _jitter() -> float:
@@ -358,67 +294,6 @@ def _retry_after_too_long(status: int, retry_after: str | None) -> bool:
         return float(retry_after.strip()) > _RETRY_MAX_RETRY_AFTER
     except ValueError:
         return False
-
-
-def _period_end(value: object) -> pd.Timestamp:
-    """
-    Return the last day of the period an inclusive ``end`` bound names.
-
-    A bound is a period: ``"2005"`` runs through 2005-12-31, ``"2005-06"``
-    through 2005-06-30 and ``"2005-Q2"`` (or ``"2005Q2"``) through 2005-06-30.
-    Anything else (a day such as ``"2005-06-15"``, or another format pandas
-    understands) is parsed by :func:`pandas.to_datetime` and kept as is. A start
-    bound needs no helper: pandas already reads ``"2005"`` as its first day.
-
-    Args:
-        value (object): The bound; a bare int such as ``2005`` (as python-fire
-            passes it) is read as text, i.e. as that year.
-
-    Returns:
-        pd.Timestamp: Midnight of the period's last day.
-    """
-    text = str(value).strip()
-    match = _PERIOD_RE.fullmatch(text)
-    if match is None:
-        return pd.Timestamp(pd.to_datetime(text))
-    if match["quarter"]:
-        freq = "Q"
-    elif match["month"]:
-        freq = "M"
-    else:
-        freq = "Y"
-    period = pd.Period(text.upper().replace("-Q", "Q"), freq=freq)
-    return period.end_time.normalize()
-
-
-@dataclass(frozen=True)
-class Commodity:
-    """
-    Immutable metadata describing a single commodity price series.
-
-    Each column in a Pink Sheet worksheet corresponds to one commodity, labelled
-    by a human-readable name and quoted in a specific unit. This small value type
-    pairs those two pieces of information so callers can present or look up series
-    without re-parsing the workbook. It is declared with ``@dataclass(frozen=True)``
-    to make instances hashable and safe to reuse.
-
-    Attributes:
-        name (str): Human-readable series name, e.g. ``"Crude oil, Brent"``.
-        unit (str): Unit of quotation with the surrounding parentheses stripped,
-            e.g. ``"$/bbl"``.
-    """
-
-    name: str
-    unit: str
-
-    def __str__(self) -> str:  # pragma: no cover - cosmetic
-        """
-        Return a compact ``"name (unit)"`` representation of the series.
-
-        Returns:
-            str: The commodity name followed by its unit in parentheses.
-        """
-        return f"{self.name} ({self.unit})"
 
 
 class WorldBankCommodities:
@@ -1771,881 +1646,3 @@ class WorldBankCommodities:
         frame.to_json(path, orient="records", date_format="iso", indent=2)
         _log.info("Wrote %d rows to %s", len(frame), path)
         return path
-
-
-def _to_tidy(long: pd.DataFrame, *, dim: str) -> pd.DataFrame:
-    """
-    Reshape a long prices/indices frame into the standard tidy shape.
-
-    The Pink Sheet has no series codes, so the workbook's series name is the
-    one dimension (``commodity`` or ``index``). ``value`` is the observation
-    and ``unit`` the unit from the workbook header (``"%"`` for percentage
-    changes); the monthly ``mdates`` label is dropped.
-
-    Args:
-        long (pd.DataFrame): A long frame with ``date``, ``dim``, a value
-            column (``price`` or ``value``) and ``unit``.
-        dim (str): The series-name column, kept as the dimension.
-
-    Returns:
-        pd.DataFrame: Columns ``date``, ``dim``, ``value`` (float64) and
-        ``unit`` (string, ``<NA>`` when blank), sorted by ``dim`` then date.
-    """
-    value_col = "price" if "price" in long.columns else "value"
-    tidy = pd.DataFrame(
-        {
-            "date": pd.to_datetime(long["date"]).astype("datetime64[ns]"),
-            dim: long[dim].astype("string"),
-            "value": pd.to_numeric(long[value_col], errors="coerce").astype("float64"),
-            # A blank unit string carries no information, so treat it as missing.
-            "unit": long["unit"].astype("string").replace("", pd.NA),
-        }
-    )
-    return tidy.sort_values([dim, "date"], kind="stable").reset_index(drop=True)
-
-
-def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
-    """
-    Convert a pandas result to a polars DataFrame, importing polars lazily.
-
-    polars is an optional extra, so it is only imported when a caller asks for
-    ``as_polars=True``. polars has no index, so a wide frame's date index is
-    turned into a ``date`` column first.
-
-    Args:
-        frame (pd.DataFrame): The pandas result to convert.
-
-    Returns:
-        pl.DataFrame: ``polars.from_pandas(frame)``.
-
-    Raises:
-        ImportError: If polars is not installed.
-    """
-    try:
-        import polars as pl
-    except ImportError as exc:
-        msg = (
-            "polars is not installed; install it with "
-            'pip install "worldbank-commodities[polars]"'
-        )
-        raise ImportError(msg) from exc
-    if isinstance(frame.index, pd.DatetimeIndex):
-        frame = frame.reset_index()
-    return pl.from_pandas(frame)
-
-
-def _key_strings(frame: pd.DataFrame, key_cols: Iterable[str]) -> pd.DataFrame:
-    """
-    Render a frame's key columns as comparable strings.
-
-    A CSV round-trip changes dtypes (a date comes back as text), so both sides
-    of a key comparison are cast to strings first; ``date`` is normalised to
-    one ISO format and missing values to ``""``.
-
-    Args:
-        frame (pd.DataFrame): A fetched or stored long frame.
-        key_cols (Iterable[str]): The identifying columns.
-
-    Returns:
-        pd.DataFrame: The key columns as plain strings, same index as ``frame``.
-    """
-    out = pd.DataFrame(index=frame.index)
-    for col in key_cols:
-        series = frame[col]
-        if col == "date":
-            series = pd.to_datetime(series, format="ISO8601").dt.strftime(
-                "%Y-%m-%dT%H:%M:%S"
-            )
-        out[col] = series.astype("string").fillna("").astype(str)
-    return out
-
-
-def _to_numeric(col: pd.Series) -> pd.Series:
-    """
-    Coerce a column to float, mapping the World Bank's NA tokens to NaN.
-
-    The price cells contain a handful of sentinel strings (see
-    :data:`_NA_TOKENS`) that mean "not available". These are replaced with
-    ``None`` before numeric conversion so pandas does not choke on them or keep
-    the column as ``object`` dtype.
-
-    Args:
-        col (pd.Series): A raw column that may mix real numbers with the NA
-            sentinel strings.
-
-    Returns:
-        pd.Series: The column as floats, with sentinels and any other
-        unparseable values represented as NaN.
-    """
-    # Map known "not available" sentinels to None first, then let pandas coerce
-    # everything else to numeric (turning any remaining junk into NaN).
-    cleaned = col.map(
-        lambda v: (
-            None if (isinstance(v, str) and v.strip().lower() in _NA_TOKENS) else v
-        )
-    )
-    return pd.to_numeric(cleaned, errors="coerce")
-
-
-# ---------------------------------------------------------------------- #
-# CLI
-# ---------------------------------------------------------------------- #
-class _PlainFormatter(logging.Formatter):
-    """
-    A file formatter that always renders tracebacks without color.
-
-    ``logging`` caches a record's formatted traceback in ``exc_text`` for the
-    next handler. The colored console formatter (on Python 3.13+) renders it
-    with ANSI color codes, which would then leak into the log file; this
-    formatter ignores the cache and formats the traceback itself.
-    """
-
-    def format(self, record: logging.LogRecord) -> str:
-        """
-        Format a record, re-rendering any traceback as plain text.
-
-        Args:
-            record (logging.LogRecord): The record to format.
-
-        Returns:
-            str: The formatted line(s).
-        """
-        cached, record.exc_text = record.exc_text, None
-        try:
-            return super().format(record)
-        finally:
-            record.exc_text = cached
-
-
-def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
-    """
-    Attach the CLI's console (and optional file) handlers to the package logger.
-
-    Only the command line calls this; the library itself never configures
-    logging. The console handler writes colored records to stderr, so stdout
-    keeps only the command's output and can still be piped. The file handler,
-    when requested, appends every record down to DEBUG with full timestamps,
-    whatever the console level. Calling it again replaces the handlers it added
-    earlier rather than stacking duplicates.
-
-    Args:
-        level (str): Console threshold, one of ``DEBUG``, ``INFO``, ``WARNING``
-            or ``ERROR`` (case-insensitive).
-        log_file (str | None): Path of a log file to append to, or ``None`` for
-            console logging only.
-
-    Raises:
-        ValueError: If ``level`` is not one of the accepted names.
-    """
-    # Imported lazily, like fire: only the CLI needs colored output.
-    import colorlog
-
-    name = level.upper()
-    if name not in _LOG_LEVELS:
-        msg = f"log_level must be one of {', '.join(_LOG_LEVELS)}, got {level!r}."
-        raise ValueError(msg)
-    console_level = getattr(logging, name)
-
-    # Drop the handlers a previous call installed, keep anything else.
-    for handler in list(_log.handlers):
-        if getattr(handler, _CLI_HANDLER_FLAG, False):
-            _log.removeHandler(handler)
-            handler.close()
-
-    console = colorlog.StreamHandler(sys.stderr)
-    console.setLevel(console_level)
-    console.setFormatter(
-        colorlog.ColoredFormatter(
-            "%(log_color)s%(asctime)s - %(levelname)s%(reset)s %(message)s",
-            datefmt="%H:%M:%S",
-            log_colors={
-                "DEBUG": "cyan",
-                "INFO": "green",
-                "WARNING": "yellow",
-                "ERROR": "red",
-                "CRITICAL": "red,bg_white",
-            },
-        )
-    )
-    handlers: list[logging.Handler] = [console]
-
-    if log_file:
-        file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
-        file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(
-            _PlainFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-        )
-        handlers.append(file_handler)
-
-    for handler in handlers:
-        setattr(handler, _CLI_HANDLER_FLAG, True)
-        _log.addHandler(handler)
-    # The logger must pass the most verbose level any handler wants.
-    _log.setLevel(logging.DEBUG if log_file else console_level)
-
-
-def _name_mask(names: pd.Series, wanted: Iterable[str]) -> pd.Series:
-    """
-    Flag the series whose name matches any of the wanted terms.
-
-    Matching is case-insensitive. A term equal to a full series name keeps just
-    that series, so ``"Tin"`` is not also Platinum and ``"Energy"`` is not also
-    ``"Non-energy"``. Any other term matches as a substring, so ``"crude oil"``
-    keeps every crude-oil series.
-
-    Args:
-        names (pd.Series): The series names (the ``commodity`` column).
-        wanted (Iterable[str]): The filter terms.
-
-    Returns:
-        pd.Series: A boolean mask aligned with ``names``.
-    """
-    lower = names.str.lower()
-    terms = [w.lower() for w in wanted]
-    exact = set(terms) & set(lower)
-    partial = [w for w in terms if w not in exact]
-    return lower.isin(exact) | lower.apply(lambda name: any(w in name for w in partial))
-
-
-def _as_text(value: object) -> str | None:
-    """
-    Return a CLI date bound as text, leaving ``None`` alone.
-
-    Python Fire converts number-like values, so ``--start 1990`` arrives as the
-    int ``1990`` while ``--start 1990-01`` stays a string. The library parses
-    the bounds with ``pandas.to_datetime``, which reads a bare int as
-    nanoseconds since 1970 (and so filters out nothing); passing the text on
-    keeps a bare year meaning that year.
-
-    Args:
-        value (object): The raw value Fire parsed for a ``start``/``end`` flag.
-
-    Returns:
-        str | None: ``None`` if no value was given, otherwise ``str(value)``.
-    """
-    return None if value is None else str(value)
-
-
-class _Cli:
-    """
-    Command-line facade over :class:`WorldBankCommodities`.
-
-    `python-fire <https://github.com/google/python-fire>`_ turns each method here
-    into a subcommand and each parameter into a flag, so the CLI mirrors the
-    library without any hand-written argument parsing. The methods deliberately
-    return display-ready text (a formatted table or a status line) rather than
-    raw DataFrames, because Fire would otherwise introspect a returned DataFrame
-    and print its attributes instead of the data.
-
-    The constructor's parameters become global flags, accepted with any
-    command: ``--log-level`` and ``--log-file``.
-    """
-
-    def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
-        """
-        Set up CLI logging and a default :class:`WorldBankCommodities`.
-
-        Tests replace the ``_wb`` attribute with a network-mocked client.
-
-        Args:
-            log_level (str): Console log threshold: ``DEBUG``, ``INFO``,
-                ``WARNING`` (default, quiet) or ``ERROR``. Log lines go to
-                stderr, so command output on stdout stays clean.
-            log_file (str | None): Append a full DEBUG log with timestamps to
-                this file. A bare filename is written into ``outputs/``.
-        """
-        _configure_logging(log_level, self._resolve_out(log_file) if log_file else None)
-        self._wb = WorldBankCommodities()
-
-    def list_commodities(self, freq: str = "monthly") -> str:
-        """
-        List the available commodities and their units as a printable table.
-
-        Args:
-            freq (str): Which workbook to describe.
-
-        Returns:
-            str: The catalog rendered as text.
-        """
-        return self._wb.list_commodities(freq).to_string(index=False)
-
-    def list_indices(self, freq: str = "monthly") -> str:
-        """
-        List the available aggregate price indices as a printable table.
-
-        Args:
-            freq (str): Which workbook to describe.
-
-        Returns:
-            str: The index names rendered as text.
-        """
-        return self._wb.list_indices(freq).to_string(index=False)
-
-    def describe(self, freq: str = "monthly") -> str:
-        """
-        Print the World Bank series definitions from the Description sheet.
-
-        Args:
-            freq (str): Which workbook to read.
-
-        Returns:
-            str: The definitions rendered as text.
-        """
-        return self._wb.describe(freq).to_string(index=False)
-
-    @staticmethod
-    def _resolve_out(path: str) -> str:
-        """
-        Route a bare filename into the ``outputs/`` folder.
-
-        A path with no directory part (e.g. ``prices.csv``) is written under
-        ``outputs/`` (created if needed); a path that already has a directory,
-        relative or absolute, is returned unchanged.
-
-        Args:
-            path (str): The user-supplied destination path.
-
-        Returns:
-            str: The resolved path to write to.
-        """
-        candidate = Path(path)
-        if candidate.parent == Path():
-            outputs = Path("outputs")
-            outputs.mkdir(exist_ok=True)
-            return str(outputs / candidate.name)
-        return path
-
-    @staticmethod
-    def _write(frame: pd.DataFrame, out: str, wide: bool, sheet: str) -> None:
-        """
-        Write a frame to ``out``, choosing the format from its extension.
-
-        Args:
-            frame (pd.DataFrame): The data to write.
-            out (str): Destination path; the extension selects the format.
-            wide (bool): Whether the frame carries a meaningful (date) index.
-            sheet (str): Worksheet name for the Excel format.
-        """
-        low = out.lower()
-        if low.endswith((".xlsx", ".xls")):
-            excel = frame.copy()
-            # Drop the time component so Excel shows plain calendar dates.
-            if wide:
-                dates = pd.DatetimeIndex(excel.index).date
-                excel.index = pd.Index(dates, name=excel.index.name)
-            elif "date" in excel.columns:
-                excel["date"] = excel["date"].dt.date
-            excel.to_excel(out, index=wide, sheet_name=sheet)
-        elif low.endswith(".parquet"):
-            frame.to_parquet(out, index=wide)
-        elif low.endswith(".json"):
-            records = frame.reset_index() if wide else frame
-            records.to_json(out, orient="records", date_format="iso", indent=2)
-        else:
-            frame.to_csv(out, index=wide)
-        _log.info("Wrote %d rows to %s", len(frame), out)
-
-    def get_indices(
-        self,
-        freq: str = "monthly",
-        indices: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        out: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Fetch aggregate price indices and either print or write them.
-
-        Args:
-            freq (str): Data frequency.
-            indices (list[str] | None): Index name filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): One column per index when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            out (str | None): If given, write here (format chosen by extension).
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: The rendered table, or a status line when ``out`` is used.
-        """
-        frame = self._wb.get_indices(
-            freq=freq,
-            indices=indices,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        if out is None:
-            return frame.to_string(index=wide)
-        out = self._resolve_out(out)
-        self._write(frame, out, wide, "indices")
-        return f"Wrote {out}"
-
-    def get_prices(
-        self,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        out: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Fetch prices and either print them or write them to ``out``.
-
-        Args:
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter (a JSON-style list
-                on the command line).
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): Return one column per commodity when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            out (str | None): If given, write to this path instead of printing.
-                The extension selects the format: ``.xlsx``/``.xls`` Excel,
-                ``.parquet`` Parquet, ``.json`` JSON, anything else CSV.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: The rendered table, or a status line when ``out`` is used.
-        """
-        if out is not None:
-            out = self._resolve_out(out)
-            # Route by extension so ``--out data.xlsx`` writes a real workbook
-            # (etc.) instead of CSV content under the wrong name.
-            low = out.lower()
-            if low.endswith((".xlsx", ".xls")):
-                writer = self._wb.to_excel
-            elif low.endswith(".parquet"):
-                writer = self._wb.to_parquet
-            elif low.endswith(".json"):
-                writer = self._wb.to_json
-            else:
-                writer = self._wb.to_csv
-            writer(
-                out,
-                freq=freq,
-                commodities=commodities,
-                start=_as_text(start),
-                end=_as_text(end),
-                wide=wide,
-                change=change,
-                tidy=tidy,
-            )
-            return f"Wrote {out}"
-        frame = self._wb.get_prices(
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        return frame.to_string(index=wide)
-
-    def to_csv(
-        self,
-        path: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Write prices to a CSV file and report where they went.
-
-        Args:
-            path (str): Destination CSV path.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): Return one column per commodity when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: A status line naming the file written.
-        """
-        path = self._resolve_out(path)
-        self._wb.to_csv(
-            path,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        return f"Wrote {path}"
-
-    def to_excel(
-        self,
-        path: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Write prices to an Excel (.xlsx) workbook and report where they went.
-
-        Args:
-            path (str): Destination ``.xlsx`` path.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): Return one column per commodity when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: A status line naming the file written.
-        """
-        path = self._resolve_out(path)
-        self._wb.to_excel(
-            path,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        return f"Wrote {path}"
-
-    def to_parquet(
-        self,
-        path: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Write prices to a Parquet file and report where they went.
-
-        Args:
-            path (str): Destination ``.parquet`` path.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): Return one column per commodity when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: A status line naming the file written.
-        """
-        path = self._resolve_out(path)
-        self._wb.to_parquet(
-            path,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        return f"Wrote {path}"
-
-    def to_json(
-        self,
-        path: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        wide: bool = False,
-        change: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Write prices to a JSON file and report where they went.
-
-        Args:
-            path (str): Destination ``.json`` path.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            wide (bool): Return one column per commodity when set.
-            change (str | None): ``mom`` or ``yoy`` for percentage changes.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: A status line naming the file written.
-        """
-        path = self._resolve_out(path)
-        self._wb.to_json(
-            path,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            wide=wide,
-            change=change,
-            tidy=tidy,
-        )
-        return f"Wrote {path}"
-
-    def update_csv(
-        self,
-        path: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Incrementally update a long-format CSV and report the row count.
-
-        Args:
-            path (str): Long-format CSV to create or update.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: A status line with the number of rows added or revised.
-        """
-        path = self._resolve_out(path)
-        changed = self._wb.update_csv(
-            path,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            tidy=tidy,
-        )
-        return f"Wrote {len(changed):,} new/revised rows -> {path}"
-
-    def new_observations(
-        self,
-        existing: str,
-        freq: str = "monthly",
-        commodities: list[str] | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        include_revisions: bool = True,
-        *,
-        tidy: bool = False,
-    ) -> str:
-        """
-        Print the rows missing from an existing long-format CSV.
-
-        Args:
-            existing (str): Path to the long CSV already held.
-            freq (str): Data frequency.
-            commodities (list[str] | None): Commodity filter.
-            start (str | None): Inclusive lower date bound.
-            end (str | None): Inclusive upper date bound.
-            include_revisions (bool): Also surface revised values.
-            tidy (bool): Use the tidy shape (``date``, series name,
-                ``value``, ``unit``) instead of the default one.
-
-        Returns:
-            str: The missing rows rendered as text.
-        """
-        missing = self._wb.new_observations(
-            existing,
-            freq=freq,
-            commodities=commodities,
-            start=_as_text(start),
-            end=_as_text(end),
-            include_revisions=include_revisions,
-            tidy=tidy,
-        )
-        return missing.to_string(index=False)
-
-
-#: CLI parameters that carry series names, which may contain commas.
-_NAME_ARGS = ("commodities", "indices")
-
-
-def _names_arg(text: str) -> object:
-    """
-    Parse a ``--commodities``/``--indices`` value, keeping a single name intact.
-
-    Fire reads ``Coffee, Arabica`` as the tuple ``("Coffee", "Arabica")``, so a
-    name with a comma would be split into two terms that match nothing. The
-    documented forms are kept: a single name is plain text (commas and all),
-    and several names are a bracketed list such as ``['Coffee, Arabica', 'Tin']``,
-    which Fire parses as before. A comma outside brackets is therefore part of
-    the name, not a separator.
-
-    Args:
-        text (str): The argument's raw command-line text.
-
-    Returns:
-        object: The parsed list for a bracketed list, otherwise ``text``.
-    """
-    from fire import parser
-
-    if text.lstrip().startswith("["):
-        return parser.DefaultParseValue(text)
-    return text
-
-
-def _keep_names_as_text() -> None:
-    """
-    Make the CLI keep series names that contain a comma in one piece.
-
-    Registers :func:`_names_arg` with python-fire for every :class:`_Cli`
-    command that takes a parameter in :data:`_NAME_ARGS`. Fire stores the
-    setting on the method itself, so calling this again is harmless. :func:`main`
-    calls it; tests that drive Fire directly call it too.
-    """
-    from fire import decorators
-
-    for name, command in inspect.getmembers(_Cli, inspect.isfunction):
-        if name.startswith("_"):
-            continue
-        params = inspect.signature(command).parameters
-        if chosen := {arg: _names_arg for arg in _NAME_ARGS if arg in params}:
-            decorators.SetParseFns(**chosen)(command)
-
-
-def _bool_flags() -> list[str]:
-    """
-    Return the name of every boolean parameter of the CLI.
-
-    Collected from the signatures of :class:`_Cli`'s constructor and commands,
-    so a new boolean flag is covered without being listed by hand.
-
-    Returns:
-        list[str]: The parameter names, such as ``"wide"`` and ``"tidy"``.
-    """
-    flags = {
-        param.name
-        for name, method in inspect.getmembers(_Cli, inspect.isfunction)
-        if name == "__init__" or not name.startswith("_")
-        for param in inspect.signature(method).parameters.values()
-        if isinstance(param.default, bool)
-    }
-    return sorted(flags)
-
-
-def _bind_bool_flags(argv: list[str]) -> list[str]:
-    """
-    Pin each bare boolean flag to ``True`` wherever it appears.
-
-    Fire lets a bare ``--flag`` take the next word as its value, so
-    ``get-prices --wide annual`` read ``annual`` as the value of ``--wide``
-    and returned monthly data, and ``to-csv --wide a.csv`` swallowed the path.
-    Each bare boolean flag (``--wide``, ``--tidy``, ``--include-revisions``, in
-    either spelling) becomes ``--wide=True``; ``--wide=False`` and
-    ``--nowide`` are left alone, as are arguments after a standalone ``--``
-    (Fire's own flags such as ``--help``).
-
-    Args:
-        argv (list[str]): The command-line arguments, without the program name.
-
-    Returns:
-        list[str]: A new argument list with the boolean flags bound explicitly.
-    """
-    spellings: dict[str, str] = {}
-    for flag in _bool_flags():
-        bound = f"--{flag}=True"
-        spellings[f"--{flag}"] = bound
-        spellings[f"--{flag.replace('_', '-')}"] = bound
-    out: list[str] = []
-    for i, arg in enumerate(argv):
-        if arg == "--":
-            return out + argv[i:]
-        out.append(spellings.get(arg, arg))
-    return out
-
-
-def main() -> None:
-    """
-    Run the Fire-generated command-line interface.
-
-    Every method of :class:`_Cli` becomes a subcommand and its parameters become
-    flags, generated automatically by Fire — there is no hand-written argument
-    parsing. For example::
-
-        worldbank-commodities list-commodities --freq monthly
-        worldbank-commodities get-prices --freq monthly --wide
-        worldbank-commodities to-csv prices.csv --freq monthly
-        worldbank-commodities update-csv prices.csv --freq monthly
-        worldbank-commodities new-observations prices.csv --freq monthly
-
-    Raises:
-        SystemExit: With code 1 after printing a concise message for an expected
-            error (unknown commodity or frequency, an argument of the wrong type,
-            changed page layout, malformed CSV, a network failure, a missing
-            output directory); Fire also raises ``SystemExit`` for CLI usage
-            errors.
-    """
-    # Imported lazily so importing the library does not pull in Fire until the
-    # CLI is actually invoked.
-    import fire
-
-    _keep_names_as_text()
-    try:
-        fire.Fire(
-            _Cli,
-            name="worldbank-commodities",
-            command=_bind_bool_flags(sys.argv[1:]),
-        )
-    except (
-        ValueError,
-        TypeError,
-        RuntimeError,
-        requests.RequestException,
-        OSError,
-    ) as exc:
-        # Turn expected, user-facing errors (an unknown commodity or frequency,
-        # an argument of the wrong type, a changed page layout, a malformed CSV,
-        # a network failure, a missing output directory) into a concise message
-        # rather than dumping a full Python traceback on the user. The traceback
-        # still goes to the log (shown with --log-level DEBUG, always in
-        # --log-file).
-        _log.debug("Command failed", exc_info=True)
-        print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print]
-        raise SystemExit(1) from exc
-
-
-if __name__ == "__main__":
-    main()

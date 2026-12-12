@@ -5,12 +5,6 @@ Markets) price data. It discovers the current workbook URLs (which change every
 month), parses the awkward multi-row-header Excel sheets, and returns tidy
 `pandas` DataFrames, with a command-line interface on top.
 
-## Install
-
-```bash
-pip install worldbank-commodities
-```
-
 ## Quick example
 
 ```python
@@ -45,6 +39,7 @@ worldbank-commodities --help
 
 ## Where next
 
+- [Installation](installation.md): installing the package.
 - [Usage](usage.md): frequencies, filtering, wide vs long, percentage changes,
   incremental updates, indices and descriptions.
 - [API reference](api.md): the full `WorldBankCommodities` client.

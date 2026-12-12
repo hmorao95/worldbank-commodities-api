@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Code moved to the standard wrapper layout: `core.py` is split into
+  `cli.py` (the command line), `client.py` (`WorldBankCommodities`,
+  `RATE_LIMIT`, the throttle and retries), `exceptions.py`
+  (`RateLimitError`), `models.py` (`RateLimit`, `Commodity`) and `frames.py`
+  (reshaping helpers), and `__version__` is now defined in
+  `worldbank_commodities`. The console script now targets
+  `worldbank_commodities.cli:cli`; the command, its subcommands and options
+  are unchanged. Public imports from `worldbank_commodities` are unchanged.
 - Contributor tooling: the pre-commit hooks are pinned to commit SHAs and
   now also validate `pyproject.toml`, check that `uv.lock` is current and
   lint the GitHub workflows (zizmor, actionlint, check-github-workflows);
