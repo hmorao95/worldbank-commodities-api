@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Removed
+
+- The Codecov upload and badge. The repository never had an upload token, so
+  every upload was refused and the badge only ever showed "unknown". Coverage
+  is still enforced by `uv run pytest`, which fails below 93%
+  (`fail_under` in `[tool.coverage.report]`).
+
 ### Changed
 
 - The documentation moved from Read the Docs to GitHub Pages, at
