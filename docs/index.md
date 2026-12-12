@@ -5,12 +5,6 @@ Markets) price data. It discovers the current workbook URLs (which change every
 month), parses the awkward multi-row-header Excel sheets, and returns tidy
 `pandas` DataFrames, with a command-line interface on top.
 
-## Install
-
-```bash
-pip install worldbank-commodities
-```
-
 ## Quick example
 
 ```python
@@ -43,12 +37,23 @@ worldbank-commodities get-indices --freq monthly --indices energy
 worldbank-commodities --help
 ```
 
-## Where next
-
-- [Usage](usage.md): frequencies, filtering, wide vs long, percentage changes,
-  incremental updates, indices and descriptions.
-- [API reference](api.md): the full `WorldBankCommodities` client.
-
 The data is © The World Bank, published under
 [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by); source:
 <https://www.worldbank.org/en/research/commodity-markets>.
+
+```{toctree}
+:maxdepth: 2
+:caption: Guide
+
+installation
+usage
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: Reference
+
+layout
+api
+changelog
+```

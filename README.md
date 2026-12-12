@@ -1,13 +1,14 @@
 # worldbank-commodities
 
 [![PyPI](https://img.shields.io/pypi/v/worldbank-commodities.svg)](https://pypi.org/project/worldbank-commodities/)
-[![Docs](https://readthedocs.org/projects/worldbank-commodities/badge/?version=latest)](https://worldbank-commodities.readthedocs.io/)
+[![Docs](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/docs.yml)
 [![CI](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/worldbank-commodities-api/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 [![codecov](https://codecov.io/gh/hmorao95/worldbank-commodities-api/graph/badge.svg)](https://codecov.io/gh/hmorao95/worldbank-commodities-api)
 [![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -36,7 +37,7 @@ wrapper handles that for you:
 
 No API key required; the data is public.
 
-Full documentation: <https://worldbank-commodities.readthedocs.io/>.
+Full documentation: <https://hmorao95.github.io/worldbank-commodities-api/>.
 
 ## Coverage
 
@@ -519,6 +520,51 @@ worldbank-commodities update-csv prices.csv --freq monthly --log-file wb.log
 CLI quiet) or `error`. When a command fails, the short error is printed as before
 and the full traceback goes to the log (visible with `--log-level debug`, always
 kept in `--log-file`).
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package does not depend on wrapkit but follows the [layout of the
+wrapkit-based wrappers](https://github.com/hmorao95/wrapkit#wrapper-layout):
+`client.py` is the only module that makes HTTP requests and `cli.py` holds the
+command line and its entry point `worldbank_commodities.cli:cli`.
+
+```text
+src/worldbank_commodities/
+  __init__.py         Public package interface for `worldbank_commodities`.
+  __main__.py         Module entry point enabling
+                      `python -m worldbank_commodities`.
+  cli.py              Command-line interface: the `worldbank-commodities`
+                      console script.
+  client.py           The Pink Sheet client: `WorldBankCommodities`.
+  exceptions.py       Exceptions raised by `worldbank_commodities`.
+  frames.py           Reshaping helpers for the parsed Pink Sheet frames.
+  models.py           Value types: `RateLimit` and `Commodity`.
+tests/
+  conftest.py         Shared fixtures: no real throttle waits, a fresh package
+                      logger, and a client on the synthetic workbook.
+  helpers.py          Shared test helpers: a synthetic Pink Sheet workbook and
+                      a fake response.
+  test_cli.py         Tests for `worldbank_commodities.cli`, the command-line
+                      interface.
+  test_client.py      Tests for `worldbank_commodities.client`: URL discovery,
+                      parsing, the public API, incremental updates, downloads
+                      and logging.
+  test_frames.py      Tests for `worldbank_commodities.frames`: period bounds,
+                      names, tidy shape and numbers.
+  test_init.py        Tests for the package interface: exports and version.
+  test_main.py        Tests for `python -m worldbank_commodities` and the
+                      console-script entry point.
+  test_models.py      Tests for `worldbank_commodities.models`.
+  test_rate_limit.py  Tests for the request limit of `WorldBankCommodities`.
+  test_retries.py     Tests for the retry policy of `WorldBankCommodities`.
+  test_user_agent.py  Tests for the User-Agent that `WorldBankCommodities`
+                      sends.
+docs/                 Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 

@@ -20,15 +20,15 @@ from worldbank_commodities import (
     RateLimit,
     RateLimitError,
     WorldBankCommodities,
-    core,
 )
+from worldbank_commodities import client as client_module
 
 _URL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Monthly.xlsx"
 _ANNUAL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Annual.xlsx"
 _PAGE = f'<a href="{_URL}">m</a> <a href="{_ANNUAL}">a</a>'
 
 # The real seam, kept before the autouse fixture replaces it in each test.
-_REAL_THROTTLE_SLEEP = core._throttle_sleep
+_REAL_THROTTLE_SLEEP = client_module._throttle_sleep
 
 
 def _response(
@@ -55,7 +55,7 @@ def retry_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record retry sleeps instead of sleeping; pin the jitter to 1."""
     waits: list[float] = []
     monkeypatch.setattr(time, "sleep", waits.append)
-    monkeypatch.setattr(core, "_jitter", lambda: 1.0)
+    monkeypatch.setattr(client_module, "_jitter", lambda: 1.0)
     return waits
 
 
@@ -236,7 +236,7 @@ def test_long_retry_after_is_not_cut_short(
 )
 def test_retry_after_too_long(status: int, header: str | None, expected: bool) -> None:
     """Only a numeric Retry-After over 120s on 429/503 ends the retries."""
-    assert core._retry_after_too_long(status, header) is expected
+    assert client_module._retry_after_too_long(status, header) is expected
 
 
 def test_real_throttle_sleep(monkeypatch: pytest.MonkeyPatch) -> None:

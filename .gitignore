@@ -37,8 +37,8 @@ outputs/*
 .idea/
 .vscode/
 
-# MkDocs build output
-site/
+# Sphinx build output
+docs/_build/
 
 # LaTeX build files
 *.aux

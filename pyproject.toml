@@ -23,10 +23,13 @@ polars = ["polars>=1.0"]
 [project.urls]
 Homepage = "https://github.com/hmorao95/worldbank-commodities-api"
 Repository = "https://github.com/hmorao95/worldbank-commodities-api"
+Documentation = "https://hmorao95.github.io/worldbank-commodities-api/"
 "Data source" = "https://www.worldbank.org/en/research/commodity-markets"
 
 [project.scripts]
-worldbank-commodities = "worldbank_commodities.core:main"
+# cli(), not main() directly: the console-script wrapper passes the entry
+# point's return value to sys.exit; cli() returns None.
+worldbank-commodities = "worldbank_commodities.cli:cli"
 
 [dependency-groups]
 dev = [
@@ -41,6 +44,11 @@ dev = [
     "pytest-sugar>=1.0",
     # rtcompat: the runtime for CPUs without AVX2 (the stock one crashes there).
     "polars[rtcompat]>=1.0",
+]
+docs = [
+    "sphinx>=7.3",
+    "pydata-sphinx-theme>=0.15",
+    "myst-parser>=3.0",
 ]
 typing = [
     "pandas-stubs>=2.2",

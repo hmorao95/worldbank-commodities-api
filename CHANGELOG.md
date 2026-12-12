@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- The documentation moved from Read the Docs to GitHub Pages, at
+  <https://hmorao95.github.io/worldbank-commodities-api/>, and from MkDocs to
+  Sphinx with the PyData theme and MyST Markdown, like the other wrappers. A
+  Docs workflow builds the site with warnings as errors on every push and
+  pull request and publishes it from `main`; the docs build left the CI
+  workflow and the `docs` dependency group replaces `docs/requirements.txt`.
+  The API reference now also covers `frames` and `cli`, and the site gains a
+  Layout page, taken from the new Layout section of the README. The package
+  metadata links the documentation.
+- Code moved to the standard wrapper layout: `core.py` is split into
+  `cli.py` (the command line), `client.py` (`WorldBankCommodities`,
+  `RATE_LIMIT`, the throttle and retries), `exceptions.py`
+  (`RateLimitError`), `models.py` (`RateLimit`, `Commodity`) and `frames.py`
+  (reshaping helpers), and `__version__` is now defined in
+  `worldbank_commodities`. The console script now targets
+  `worldbank_commodities.cli:cli`; the command, its subcommands and options
+  are unchanged. Public imports from `worldbank_commodities` are unchanged.
 - Contributor tooling: the pre-commit hooks are pinned to commit SHAs and
   now also validate `pyproject.toml`, check that `uv.lock` is current and
   lint the GitHub workflows (zizmor, actionlint, check-github-workflows);
