@@ -53,6 +53,15 @@ uv run pytest                                           # also checks pyproject 
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
 wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 
+`uvx pre-commit run --all-files` runs the hooks in `.pre-commit-config.yaml`
+(install them once with `uvx pre-commit install`). Besides ruff, codespell and
+mypy they validate `pyproject.toml` (validate-pyproject), check that `uv.lock`
+matches it (uv-lock) and check the workflows (zizmor, actionlint,
+check-github-workflows). mypy runs through `uv run` at the locked version;
+every other hook is pinned to a commit SHA. Update them with
+`uvx pre-commit autoupdate --freeze`, then set ruff and codespell back to the
+versions in `uv.lock` if it moved them past those.
+
 ## Conventions
 
 - **Docstrings**: verbose Google style: a summary line, an explanatory
@@ -72,6 +81,35 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
   discovered URLs (`_url_cache`) and the parsed frames and series lists
   (`_frame_cache`, `_meta_cache`).
 - **Imports**: fire is imported lazily inside `main()` on purpose.
+
+## Writing for human readers
+
+- Comments, docstrings, docs, changelog entries, commit messages and PR
+  descriptions are for whoever reads them later, not for the agent session
+  that wrote them.
+- Base public text on the final code and on facts you checked. Say what a
+  user sees, or what was broken, before how the code does it, and use the
+  real names of functions, files and parameters.
+- Leave out abandoned approaches, intermediate edits, the tools and local
+  commands used, branch or draft status and the session's history, unless the
+  reader needs them.
+- A PR description says what changed and why. Do not list the checks CI
+  runs; do mention what a reviewer cannot see from CI, such as a run against
+  the live API or a decision about the source's data terms.
+- Keep existing comments that are still useful; change them only when the
+  change makes them wrong.
+- Before finishing, reread every text you changed as someone who has none of
+  the session's context.
+
+## Code review
+
+- Be thorough: report bugs, regressions, missing or weak tests, unclear code,
+  needless complexity and departures from this guide.
+- Number the findings, most severe first. Cite the file and line of each and
+  say whether it blocks the merge.
+- Review the change, not the codebase: leave unrelated pre-existing problems
+  out, and do not hold human authors to rules meant only for agents (such as
+  committing as the repo owner).
 
 ## Tests
 
