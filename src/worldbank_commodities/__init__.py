@@ -28,7 +28,7 @@ from worldbank_commodities.exceptions import RateLimitError
 from worldbank_commodities.models import Commodity, RateLimit
 
 #: The package version (kept equal to pyproject.toml and CITATION.cff).
-__version__ = "0.11.0"
+__version__ = "0.11.1"
 
 __all__ = [
     "RATE_LIMIT",

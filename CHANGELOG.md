@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-14
+
 ### Security
 
 - Excel exports no longer turn downloaded text into live formulas. A value,
@@ -425,7 +427,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `update_csv` validates that the target file is in the long format and raises
   a clear error for wide CSVs.
 
-[Unreleased]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/hmorao95/worldbank-commodities-client/compare/v0.9.2...v0.9.3
