@@ -10,8 +10,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pandas as pd
+from openpyxl import load_workbook
+
 if TYPE_CHECKING:
-    import pandas as pd
+    from pathlib import Path
 
 # Column layout of the fake sheet: (commodity name, unit).
 FAKE_COLUMNS = [
@@ -49,3 +52,47 @@ def assert_tidy(frame: pd.DataFrame, dim: str) -> None:
     assert frame["value"].dtype == "float64"
     assert frame["unit"].dtype == "string"
     assert frame.index.tolist() == list(range(len(frame)))
+
+
+# Formula-like text that a third-party source could put in a value, a column
+# name or the index name; an Excel export must keep each one as plain text.
+FORMULA_VALUE = '=HYPERLINK("http://x","y")'
+FORMULA_COLUMN = "=1+1"
+FORMULA_INDEX = "=2+2"
+
+
+def formula_frame(wide: bool) -> pd.DataFrame:
+    """Build a prices-shaped frame whose text starts with ``=``.
+
+    The long shape has a ``date`` column; the wide shape a date index named
+    :data:`FORMULA_INDEX`. Both carry :data:`FORMULA_VALUE` as a value and
+    :data:`FORMULA_COLUMN` as a column name.
+    """
+    dates = pd.to_datetime(["2024-01-01"])
+    if wide:
+        return pd.DataFrame(
+            {FORMULA_COLUMN: [FORMULA_VALUE]},
+            index=pd.DatetimeIndex(dates, name=FORMULA_INDEX),
+        )
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "commodity": [FORMULA_VALUE],
+            FORMULA_COLUMN: [1.0],
+        }
+    )
+
+
+def assert_formulas_are_text(path: Path | str, sheet: str, wide: bool) -> None:
+    """Check that every ``=`` string in the workbook was stored as text."""
+    cells = [
+        cell
+        for row in load_workbook(path)[sheet].iter_rows()
+        for cell in row
+        if isinstance(cell.value, str) and cell.value.startswith("=")
+    ]
+    expected = {FORMULA_VALUE, FORMULA_COLUMN}
+    if wide:
+        expected.add(FORMULA_INDEX)
+    assert {cell.value for cell in cells} == expected
+    assert {cell.data_type for cell in cells} == {"s"}

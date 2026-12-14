@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Security
+
+- Excel exports no longer turn downloaded text into live formulas. A value,
+  column name or index name starting with `=` (such as
+  `=HYPERLINK("http://...")`) was stored as a formula that ran when the
+  workbook was opened; it is now stored as plain text. This covers
+  `WorldBankCommodities.to_excel` and every Excel file the CLI writes
+  (`to-excel`, and `get-prices` / `get-indices` with an `.xlsx` `--out`).
+  Excel files are now always written with openpyxl, even when xlsxwriter is
+  installed; the sheet names, the date index of wide output and the plain
+  calendar dates are unchanged.
+
 ## [0.11.0] - 2026-12-12
 
 ### Changed

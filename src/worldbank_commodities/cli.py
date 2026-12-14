@@ -23,7 +23,7 @@ from pathlib import Path  # Cross-platform filesystem paths for the CSVs.
 import pandas as pd  # The core tabular data type used throughout the module.
 import requests  # HTTP client for scraping the page and downloading workbooks.
 
-from worldbank_commodities.client import WorldBankCommodities, _log
+from worldbank_commodities.client import WorldBankCommodities, _log, _write_excel
 
 __all__ = ["cli", "main"]
 
@@ -261,7 +261,7 @@ class _Cli:
                 excel.index = pd.Index(dates, name=excel.index.name)
             elif "date" in excel.columns:
                 excel["date"] = excel["date"].dt.date
-            excel.to_excel(out, index=wide, sheet_name=sheet)
+            _write_excel(excel, out, index=wide, sheet_name=sheet)
         elif low.endswith(".parquet"):
             frame.to_parquet(out, index=wide)
         elif low.endswith(".json"):
