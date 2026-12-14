@@ -296,6 +296,42 @@ def _retry_after_too_long(status: int, retry_after: str | None) -> bool:
         return False
 
 
+def _write_excel(
+    frame: pd.DataFrame, path: str | Path, *, index: bool, sheet_name: str
+) -> None:
+    """
+    Write ``frame`` to one ``.xlsx`` sheet, keeping formula-like text as text.
+
+    The data comes from a third party, and openpyxl stores any string that
+    starts with ``=`` as a formula, as does xlsxwriter, which pandas would pick
+    instead when it is installed; a value such as ``=HYPERLINK(...)`` would then
+    run when the workbook is opened. The engine is fixed to openpyxl, a
+    dependency, and every cell it marked as a formula, header row and index
+    column included, is turned back into the text it came from.
+
+    Args:
+        frame (pd.DataFrame): The data to write.
+        path (str | Path): The destination ``.xlsx`` path.
+        index (bool): Whether to write the frame's index as the first column.
+        sheet_name (str): The worksheet name.
+
+    Raises:
+        ValueError: If the extension is not one pandas writes with openpyxl
+            (``.xlsx``, ``.xlsm``), with pandas' own message; a fixed engine
+            would otherwise write a workbook under a ``.xls`` or ``.csv`` name.
+    """
+    suffix = Path(path).suffix
+    if suffix not in {".xlsx", ".xlsm"}:
+        msg = f"No engine for filetype: '{suffix.removeprefix('.')}'"
+        raise ValueError(msg)
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        frame.to_excel(writer, index=index, sheet_name=sheet_name)
+        for row in writer.sheets[sheet_name].iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
+
+
 class WorldBankCommodities:
     """
     Client for downloading and parsing World Bank Pink Sheet price data.
@@ -1595,7 +1631,7 @@ class WorldBankCommodities:
             frame["date"] = frame["date"].dt.date
         # Mirror to_csv: keep the date index only for the wide layout, and put the
         # data on a clearly-named sheet.
-        frame.to_excel(path, index=wide, sheet_name="prices")
+        _write_excel(frame, path, index=wide, sheet_name="prices")
         _log.info("Wrote %d rows to %s", len(frame), path)
         return path
 

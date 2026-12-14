@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 import requests
 
-from helpers import TIDY_PRICE_COLUMNS
+from helpers import TIDY_PRICE_COLUMNS, assert_formulas_are_text, formula_frame
 from worldbank_commodities import cli as cli_module
 
 if TYPE_CHECKING:
@@ -172,6 +172,32 @@ def test_cli_to_excel(cli: cli_module._Cli, tmp_path: Path) -> None:
     assert out.exists()
     assert "Wrote" in msg
     assert "Crude oil, Brent" in pd.read_excel(out).columns
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@pytest.mark.parametrize(
+    ("command", "method", "sheet"),
+    [
+        (["to_excel", "{out}"], "get_prices", "prices"),
+        (["get_prices", "--out", "{out}"], "get_prices", "prices"),
+        (["get_indices", "--out", "{out}"], "get_indices", "indices"),
+    ],
+)
+def test_cli_excel_keeps_formulas_as_text(
+    cli: cli_module._Cli,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: list[str],
+    method: str,
+    sheet: str,
+    wide: bool,
+) -> None:
+    """Every CLI Excel export stores text starting with ``=`` as text."""
+    monkeypatch.setattr(cli._wb, method, lambda **_: formula_frame(wide))
+    out = tmp_path / "cli.xlsx"
+    args = [arg.format(out=out) for arg in command]
+    fire.Fire(cli, command=[*args, f"--wide={wide}"])
+    assert_formulas_are_text(out, sheet, wide)
 
 
 def test_cli_get_prices_out_parquet(cli: cli_module._Cli, tmp_path: Path) -> None:

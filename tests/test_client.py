@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING, cast
 import pandas as pd
 import pytest
 
-from helpers import TIDY_PRICE_COLUMNS, assert_tidy, price_rows
+from helpers import (
+    TIDY_PRICE_COLUMNS,
+    assert_formulas_are_text,
+    assert_tidy,
+    formula_frame,
+    price_rows,
+)
 from worldbank_commodities import WorldBankCommodities
 from worldbank_commodities import client as client_module
 
@@ -350,6 +356,30 @@ def test_to_excel_wide(client: WorldBankCommodities, tmp_path: Path) -> None:
     path = client.to_excel(tmp_path / "wide.xlsx", freq="monthly", wide=True)
     back = pd.read_excel(path)
     assert "Crude oil, Brent" in back.columns
+
+
+@pytest.mark.parametrize("wide", [False, True])
+def test_to_excel_keeps_formulas_as_text(
+    client: WorldBankCommodities,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wide: bool,
+) -> None:
+    """``to_excel`` stores text starting with ``=`` as text, not a formula."""
+    monkeypatch.setattr(client, "get_prices", lambda **_: formula_frame(wide))
+    path = client.to_excel(tmp_path / "out.xlsx", wide=wide)
+    assert_formulas_are_text(path, "prices", wide)
+
+
+@pytest.mark.parametrize("name", ["out.xls", "out.csv", "out"])
+def test_to_excel_rejects_extensions_pandas_cannot_write(
+    client: WorldBankCommodities, tmp_path: Path, name: str
+) -> None:
+    """``to_excel`` refuses a name pandas has no Excel writer for, as before."""
+    suffix = name.partition(".")[2]
+    with pytest.raises(ValueError, match=f"No engine for filetype: '{suffix}'"):
+        client.to_excel(tmp_path / name, freq="monthly")
+    assert not (tmp_path / name).exists()
 
 
 def test_to_parquet_roundtrip(client: WorldBankCommodities, tmp_path: Path) -> None:
