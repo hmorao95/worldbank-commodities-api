@@ -1,25 +1,25 @@
-"""Shared fixtures: no real throttle waits, a fresh package logger, and a client on the synthetic workbook."""
+"""This module provides shared fixtures: no real throttle waits, a fresh package logger, and a client on the synthetic workbook."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import logging
-from typing import TYPE_CHECKING
+import io  # For the in-memory workbook buffer
+import logging  # For resetting the package logger
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd
-import pytest
+import pandas as pd  # For writing the synthetic workbooks
+import pytest  # For the fixtures and monkeypatching
 
-from helpers import price_rows
-from worldbank_commodities import WorldBankCommodities
-from worldbank_commodities import cli as cli_module
-from worldbank_commodities import client as client_module
+from helpers import price_rows  # For the synthetic price-sheet rows
+from worldbank_commodities import WorldBankCommodities  # For the client fixture
+from worldbank_commodities import cli as cli_module  # For the CLI handler flag
+from worldbank_commodities import client as client_module  # For patching module seams
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator  # For the generator fixture's type hint
 
 
 def _index_rows(periods: list[str]) -> list[list[object]]:
-    """Build an index-sheet block: title rows, a name row, then data."""
+    """This function builds an index-sheet block: title rows, a name row, then data."""
     rows: list[list[object]] = [
         ["World Bank Commodity Price Data (The Pink Sheet)", None, None],
         [None, None, None],
@@ -44,7 +44,7 @@ _DESCRIPTION_ROWS: list[list[object]] = [
 def _build_multisheet_bytes(
     prices_sheet: str, index_sheet: str, periods: list[str]
 ) -> bytes:
-    """Build a workbook with price, index and Description sheets."""
+    """This function builds a workbook with price, index and Description sheets."""
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         pd.DataFrame(price_rows(periods)).to_excel(
@@ -61,7 +61,7 @@ def _build_multisheet_bytes(
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> WorldBankCommodities:
-    """Return a client wired to synthetic workbooks."""
+    """This function returns a client wired to synthetic workbooks."""
     wb = WorldBankCommodities()
 
     monthly = _build_multisheet_bytes(
@@ -81,7 +81,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> WorldBankCommodities:
 
 @pytest.fixture(autouse=True)
 def _reset_package_logger() -> Iterator[None]:
-    """Undo any CLI logging setup a test made, so tests stay independent."""
+    """This function undoes any CLI logging setup a test made, so tests stay independent."""
     yield
     log = logging.getLogger("worldbank_commodities")
     for handler in list(log.handlers):
@@ -94,7 +94,7 @@ def _reset_package_logger() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def throttle_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """
-    Reset the per-host request history and record throttle sleeps.
+    This function resets the per-host request history and records throttle sleeps.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Swaps the history and the sleep.

@@ -1,24 +1,24 @@
 """
-Reshaping helpers for the parsed Pink Sheet frames.
+This module holds reshaping helpers for the parsed Pink Sheet frames.
 
 Pure functions, no HTTP: period bounds, name matching, the tidy shape,
 polars output, key columns and numeric conversion.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Matches coarse period bounds such as "2005-Q2".
-from typing import TYPE_CHECKING  # Typing.
+import re  # For matching coarse period bounds such as "2005-Q2"
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd  # The core tabular data type used throughout the module.
+import pandas as pd  # For the frames, timestamps and numeric coercion
 
 if TYPE_CHECKING:
     # Imported only for type checking to keep the runtime import graph small;
     # ``Iterable`` is used purely in annotations.
-    from collections.abc import Iterable
+    from collections.abc import Iterable  # For the key column type hints
 
     # polars is an optional extra, imported lazily at runtime (``_as_polars``).
-    import polars as pl
+    import polars as pl  # For the polars return type hint
 
 
 # Tokens the World Bank uses in the sheets to mean "not available"; each must be
@@ -37,7 +37,7 @@ _NA_TOKENS = {"", "..", "...", "…", "�", "n/a", "na", "-"}
 
 def _period_end(value: object) -> pd.Timestamp:
     """
-    Return the last day of the period an inclusive ``end`` bound names.
+    This function returns the last day of the period an inclusive ``end`` bound names.
 
     A bound is a period: ``"2005"`` runs through 2005-12-31, ``"2005-06"``
     through 2005-06-30 and ``"2005-Q2"`` (or ``"2005Q2"``) through 2005-06-30.
@@ -68,7 +68,7 @@ def _period_end(value: object) -> pd.Timestamp:
 
 def _to_tidy(long: pd.DataFrame, *, dim: str) -> pd.DataFrame:
     """
-    Reshape a long prices/indices frame into the standard tidy shape.
+    This function reshapes a long prices/indices frame into the standard tidy shape.
 
     The Pink Sheet has no series codes, so the workbook's series name is the
     one dimension (``commodity`` or ``index``). ``value`` is the observation
@@ -99,7 +99,7 @@ def _to_tidy(long: pd.DataFrame, *, dim: str) -> pd.DataFrame:
 
 def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
     """
-    Convert a pandas result to a polars DataFrame, importing polars lazily.
+    This function converts a pandas result to a polars DataFrame, importing polars lazily.
 
     polars is an optional extra, so it is only imported when a caller asks for
     ``as_polars=True``. polars has no index, so a wide frame's date index is
@@ -115,7 +115,7 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
         ImportError: If polars is not installed.
     """
     try:
-        import polars as pl
+        import polars as pl  # For converting to polars, imported only when asked
     except ImportError as exc:
         msg = (
             "polars is not installed; install it with "
@@ -129,7 +129,7 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
 
 def _key_strings(frame: pd.DataFrame, key_cols: Iterable[str]) -> pd.DataFrame:
     """
-    Render a frame's key columns as comparable strings.
+    This function renders a frame's key columns as comparable strings.
 
     A CSV round-trip changes dtypes (a date comes back as text), so both sides
     of a key comparison are cast to strings first; ``date`` is normalised to
@@ -155,7 +155,7 @@ def _key_strings(frame: pd.DataFrame, key_cols: Iterable[str]) -> pd.DataFrame:
 
 def _to_numeric(col: pd.Series) -> pd.Series:
     """
-    Coerce a column to float, mapping the World Bank's NA tokens to NaN.
+    This function coerces a column to float, mapping the World Bank's NA tokens to NaN.
 
     The price cells contain a handful of sentinel strings (see
     :data:`_NA_TOKENS`) that mean "not available". These are replaced with
@@ -182,7 +182,7 @@ def _to_numeric(col: pd.Series) -> pd.Series:
 
 def _name_mask(names: pd.Series, wanted: Iterable[str]) -> pd.Series:
     """
-    Flag the series whose name matches any of the wanted terms.
+    This function flags the series whose name matches any of the wanted terms.
 
     Matching is case-insensitive. A term equal to a full series name keeps just
     that series, so ``"Tin"`` is not also Platinum and ``"Energy"`` is not also

@@ -1,31 +1,31 @@
-"""Tests for :mod:`worldbank_commodities.client`: URL discovery, parsing, the public API, incremental updates, downloads and logging."""
+"""This module tests :mod:`worldbank_commodities.client`: URL discovery, parsing, the public API, incremental updates, downloads and logging."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import logging
-import sys
-from typing import TYPE_CHECKING, cast
+import io  # For the in-memory workbook buffers
+import logging  # For capturing the DEBUG log lines
+import sys  # For hiding polars from the import system
+from typing import TYPE_CHECKING, cast  # For type-only imports and an int as a date
 
-import pandas as pd
-import pytest
+import pandas as pd  # For building workbooks and checking frames
+import pytest  # For fixtures, monkeypatching and expected errors
 
 from helpers import (
-    TIDY_PRICE_COLUMNS,
-    assert_formulas_are_text,
-    assert_tidy,
-    formula_frame,
-    price_rows,
+    TIDY_PRICE_COLUMNS,  # For the expected tidy column order
+    assert_formulas_are_text,  # For checking that formulas stay text
+    assert_tidy,  # For checking the tidy shape
+    formula_frame,  # For a frame with formula-like text
+    price_rows,  # For the synthetic price-sheet rows
 )
-from worldbank_commodities import WorldBankCommodities
-from worldbank_commodities import client as client_module
+from worldbank_commodities import WorldBankCommodities  # For the client under test
+from worldbank_commodities import client as client_module  # For the landing page URL
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For the tmp_path type hints
 
 
 def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
-    """Build a minimal single-sheet price workbook and return its bytes."""
+    """This function builds a minimal single-sheet price workbook and returns its bytes."""
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         pd.DataFrame(price_rows(periods)).to_excel(
@@ -35,22 +35,22 @@ def _build_workbook_bytes(sheet_name: str, periods: list[str]) -> bytes:
 
 
 class _FakeResponse:
-    """Minimal stand-in for a :class:`requests.Response`."""
+    """This class is a minimal stand-in for a :class:`requests.Response`."""
 
     # Read by the client's debug log line after each request.
     status_code = 200
 
     def __init__(self, *, text: str = "", content: bytes = b"") -> None:
-        """Store the canned ``text``/``content`` payloads."""
+        """This method stores the canned ``text``/``content`` payloads."""
         self.text = text
         self.content = content
 
     def raise_for_status(self) -> None:
-        """No-op; canned responses are always considered successful."""
+        """This method does nothing; canned responses are always considered successful."""
 
 
 def test_find_header_rows_detects_units_row() -> None:
-    """The units row (and the rows around it) are located positionally."""
+    """This function checks that the units row (and the rows around it) are located positionally."""
     raw = pd.DataFrame(
         [
             ["title", None, None],
@@ -64,14 +64,14 @@ def test_find_header_rows_detects_units_row() -> None:
 
 
 def test_find_header_rows_raises_without_units() -> None:
-    """A sheet with no units row raises a clear error."""
+    """This function checks that a sheet with no units row raises a clear error."""
     raw = pd.DataFrame([["only", "plain", "text"], ["no", "units", "here"]])
     with pytest.raises(RuntimeError, match="units header row"):
         WorldBankCommodities._find_header_rows(raw)
 
 
 def test_parse_period_monthly() -> None:
-    """Monthly ``YYYYMmm`` labels parse to month-start Timestamps."""
+    """This function checks that monthly ``YYYYMmm`` labels parse to month-start Timestamps."""
     out = WorldBankCommodities._parse_period(
         pd.Series(["1960M01", "2020M12"]), "monthly"
     )
@@ -79,13 +79,13 @@ def test_parse_period_monthly() -> None:
 
 
 def test_parse_period_annual() -> None:
-    """Annual four-digit-year labels parse to year-start Timestamps."""
+    """This function checks that annual four-digit-year labels parse to year-start Timestamps."""
     out = WorldBankCommodities._parse_period(pd.Series(["1960", "2024"]), "annual")
     assert list(out) == [pd.Timestamp("1960-01-01"), pd.Timestamp("2024-01-01")]
 
 
 def test_discover_urls_parses_links(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Monthly and annual workbook links are picked out of the page HTML."""
+    """This function checks that monthly and annual workbook links are picked out of the page HTML."""
     html = """
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">m</a>
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Annual.xlsx">a</a>
@@ -101,7 +101,7 @@ def test_discover_urls_parses_links(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_discover_urls_prefers_historical_deterministically(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """With two monthly links, the 'Historical' one wins every time."""
+    """This function checks that with two monthly links, the 'Historical' one wins every time."""
     html = """
       <a href="https://thedocs.worldbank.org/x/CMO-Forecast-Data-Monthly.xlsx">f</a>
       <a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">h</a>
@@ -112,7 +112,7 @@ def test_discover_urls_prefers_historical_deterministically(
 
 
 def test_discover_urls_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A page with no workbook links raises a helpful error."""
+    """This function checks that a page with no workbook links raises a helpful error."""
     wb = WorldBankCommodities()
     monkeypatch.setattr(
         wb.session, "get", lambda *a, **k: _FakeResponse(text="<html/>")
@@ -122,7 +122,7 @@ def test_discover_urls_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_list_commodities(client: WorldBankCommodities) -> None:
-    """The catalog lists commodity names and units (parentheses stripped)."""
+    """This function checks that the catalog lists commodity names and units (parentheses stripped)."""
     frame = client.list_commodities("monthly")
     assert list(frame.columns) == ["commodity", "unit"]
     assert frame["commodity"].tolist() == ["Crude oil, Brent", "Natural gas, Europe"]
@@ -130,7 +130,7 @@ def test_list_commodities(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_long_shape_and_na_dropped(client: WorldBankCommodities) -> None:
-    """The long frame has the expected columns and drops NA observations."""
+    """This function checks that the long frame has the expected columns and drops NA observations."""
     frame = client.get_prices("monthly")
     assert list(frame.columns) == ["date", "mdates", "commodity", "price", "unit"]
     # 3 Brent + 2 gas (first gas value was the NA token and is dropped).
@@ -139,7 +139,7 @@ def test_get_prices_long_shape_and_na_dropped(client: WorldBankCommodities) -> N
 
 
 def test_get_prices_has_stata_mdates(client: WorldBankCommodities) -> None:
-    """The long frame carries a Stata-style ``mdates`` id (e.g. ``1960m1``)."""
+    """This function checks that the long frame carries a Stata-style ``mdates`` id (e.g. ``1960m1``)."""
     frame = client.get_prices("monthly", commodities="Crude oil, Brent")
     row = frame[frame["date"] == pd.Timestamp("1960-02-01")]
     assert row["mdates"].item() == "1960m2"
@@ -148,7 +148,7 @@ def test_get_prices_has_stata_mdates(client: WorldBankCommodities) -> None:
 
 
 def test_get_indices_long(client: WorldBankCommodities) -> None:
-    """Indices parse into a long frame with index/value columns."""
+    """This function checks that indices parse into a long frame with index/value columns."""
     frame = client.get_indices("monthly")
     assert list(frame.columns) == ["date", "mdates", "index", "value", "unit"]
     assert set(frame["index"]) == {"Energy", "Non-energy"}
@@ -160,28 +160,28 @@ def test_get_indices_long(client: WorldBankCommodities) -> None:
 
 
 def test_get_indices_wide(client: WorldBankCommodities) -> None:
-    """Wide indices output has one column per index."""
+    """This function checks that wide indices output has one column per index."""
     wide = client.get_indices("monthly", wide=True)
     assert "Energy" in wide.columns
     assert "Non-energy" in wide.columns
 
 
 def test_get_indices_filter(client: WorldBankCommodities) -> None:
-    """The index filter matches on a case-insensitive substring."""
+    """This function checks that the index filter matches on a case-insensitive substring."""
     frame = client.get_indices("monthly", indices="energ")
     # "energ" is no full index name, so it matches "Energy" and "Non-energy".
     assert set(frame["index"]) == {"Energy", "Non-energy"}
 
 
 def test_list_indices(client: WorldBankCommodities) -> None:
-    """list_indices returns the available index names."""
+    """This function checks that list_indices returns the available index names."""
     frame = client.list_indices("monthly")
     assert list(frame.columns) == ["index"]
     assert set(frame["index"]) == {"Energy", "Non-energy"}
 
 
 def test_describe(client: WorldBankCommodities) -> None:
-    """Parse the Description sheet into group/commodity/description columns."""
+    """This function checks that the Description sheet parses into group/commodity/description columns."""
     frame = client.describe("monthly")
     assert list(frame.columns) == ["group", "commodity", "description"]
     assert len(frame) == 3
@@ -195,14 +195,14 @@ def test_describe(client: WorldBankCommodities) -> None:
 
 
 def test_annual_has_no_mdates(client: WorldBankCommodities) -> None:
-    """``mdates`` is a monthly concept, so annual output omits it."""
+    """This function checks that annual output omits ``mdates``, a monthly concept."""
     frame = client.get_prices("annual")
     assert "mdates" not in frame.columns
     assert list(frame.columns) == ["date", "commodity", "price", "unit"]
 
 
 def test_get_prices_wide(client: WorldBankCommodities) -> None:
-    """Wide output has an mdates column then one column per commodity."""
+    """This function checks that wide output has an mdates column then one column per commodity."""
     wide = client.get_prices("monthly", wide=True)
     assert list(wide.columns) == ["mdates", "Crude oil, Brent", "Natural gas, Europe"]
     assert wide.index.name == "date"
@@ -215,14 +215,14 @@ def test_get_prices_wide(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_wide_annual_has_no_mdates(client: WorldBankCommodities) -> None:
-    """Annual wide output has only commodity columns (no mdates)."""
+    """This function checks that annual wide output has only commodity columns (no mdates)."""
     wide = client.get_prices("annual", wide=True)
     assert "mdates" not in wide.columns
     assert list(wide.columns) == ["Crude oil, Brent", "Natural gas, Europe"]
 
 
 def test_get_prices_wide_raises_on_duplicate_keys() -> None:
-    """A duplicate (date, commodity) key raises instead of silent averaging."""
+    """This function checks that a duplicate (date, commodity) key raises instead of silent averaging."""
     long = pd.DataFrame(
         {
             "date": [pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-01")],
@@ -238,7 +238,7 @@ def test_get_prices_wide_raises_on_duplicate_keys() -> None:
 
 
 def test_get_prices_commodity_filter_substring(client: WorldBankCommodities) -> None:
-    """The commodity filter matches case-insensitively on a substring."""
+    """This function checks that the commodity filter matches case-insensitively on a substring."""
     frame = client.get_prices("monthly", commodities=["crude oil"])
     assert set(frame["commodity"]) == {"Crude oil, Brent"}
 
@@ -246,7 +246,7 @@ def test_get_prices_commodity_filter_substring(client: WorldBankCommodities) -> 
 def test_get_prices_commodity_filter_accepts_plain_string(
     client: WorldBankCommodities,
 ) -> None:
-    """A single commodity passed as a string filters, not iterated per char."""
+    """This function checks that a single commodity passed as a string filters, not iterated per char."""
     frame = client.get_prices("monthly", commodities="crude oil")
     assert set(frame["commodity"]) == {"Crude oil, Brent"}
 
@@ -254,19 +254,19 @@ def test_get_prices_commodity_filter_accepts_plain_string(
 def test_get_prices_string_filter_no_match_raises(
     client: WorldBankCommodities,
 ) -> None:
-    """A non-matching string filter raises instead of returning everything."""
+    """This function checks that a non-matching string filter raises instead of returning everything."""
     with pytest.raises(ValueError, match="No commodities matched"):
         client.get_prices("monthly", commodities="platinum")
 
 
 def test_get_prices_bad_filter_raises(client: WorldBankCommodities) -> None:
-    """A filter that matches nothing raises ``ValueError``."""
+    """This function checks that a filter that matches nothing raises ``ValueError``."""
     with pytest.raises(ValueError, match="No commodities matched"):
         client.get_prices("monthly", commodities=["platinum"])
 
 
 def test_get_prices_date_bounds(client: WorldBankCommodities) -> None:
-    """Inclusive ``start``/``end`` bounds restrict the returned dates."""
+    """This function checks that inclusive ``start``/``end`` bounds restrict the returned dates."""
     frame = client.get_prices("monthly", start="1960-02", end="1960-02")
     assert frame["date"].unique().tolist() == [pd.Timestamp("1960-02-01")]
 
@@ -285,13 +285,13 @@ def test_get_prices_date_bounds(client: WorldBankCommodities) -> None:
 def test_get_prices_end_covers_whole_period(
     client: WorldBankCommodities, end: str, months: list[int]
 ) -> None:
-    """A year, quarter or month ``end`` keeps the whole period; a day itself."""
+    """This function checks that a year, quarter or month ``end`` keeps the whole period; a day itself."""
     frame = client.get_prices("monthly", end=end)
     assert sorted(frame["date"].dt.month.unique()) == months
 
 
 def test_get_prices_start_is_period_start(client: WorldBankCommodities) -> None:
-    """A coarse ``start`` still begins on the first day of its period."""
+    """This function checks that a coarse ``start`` still begins on the first day of its period."""
     for start in ("1960", "1960-Q1", "1960-01", "1960-01-01"):
         frame = client.get_prices("monthly", start=start)
         assert sorted(frame["date"].dt.month.unique()) == [1, 2, 3]
@@ -300,13 +300,13 @@ def test_get_prices_start_is_period_start(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_unknown_freq_raises(client: WorldBankCommodities) -> None:
-    """An unsupported frequency raises ``ValueError``."""
+    """This function checks that an unsupported frequency raises ``ValueError``."""
     with pytest.raises(ValueError, match="Unknown freq"):
         client.get_prices("weekly")
 
 
 def test_annual_frequency(client: WorldBankCommodities) -> None:
-    """The annual workbook parses its bare-year period labels."""
+    """This function checks that the annual workbook parses its bare-year period labels."""
     frame = client.get_prices("annual")
     assert frame["date"].min() == pd.Timestamp("1960-01-01")
     assert frame["date"].max() == pd.Timestamp("1962-01-01")
@@ -315,7 +315,7 @@ def test_annual_frequency(client: WorldBankCommodities) -> None:
 def test_frame_is_memoised(
     client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Repeated calls for the same frequency download the workbook once."""
+    """This function checks that repeated calls for the same frequency download the workbook once."""
     calls = {"n": 0}
     original = client._download_workbook
 
@@ -330,7 +330,7 @@ def test_frame_is_memoised(
 
 
 def test_to_csv_long(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_csv`` writes the long extract to disk."""
+    """This function checks that ``to_csv`` writes the long extract to disk."""
     path = client.to_csv(tmp_path / "out.csv", freq="monthly")
     assert path.exists()
     back = pd.read_csv(path)
@@ -339,7 +339,7 @@ def test_to_csv_long(client: WorldBankCommodities, tmp_path: Path) -> None:
 
 
 def test_to_excel_long(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_excel`` writes the long extract with plain (time-free) dates."""
+    """This function checks that ``to_excel`` writes the long extract with plain (time-free) dates."""
     path = client.to_excel(tmp_path / "out.xlsx", freq="monthly")
     assert path.exists()
     back = pd.read_excel(path)
@@ -352,7 +352,7 @@ def test_to_excel_long(client: WorldBankCommodities, tmp_path: Path) -> None:
 
 
 def test_to_excel_wide(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_excel`` with ``wide`` keeps one column per commodity."""
+    """This function checks that ``to_excel`` with ``wide`` keeps one column per commodity."""
     path = client.to_excel(tmp_path / "wide.xlsx", freq="monthly", wide=True)
     back = pd.read_excel(path)
     assert "Crude oil, Brent" in back.columns
@@ -365,7 +365,7 @@ def test_to_excel_keeps_formulas_as_text(
     monkeypatch: pytest.MonkeyPatch,
     wide: bool,
 ) -> None:
-    """``to_excel`` stores text starting with ``=`` as text, not a formula."""
+    """This function checks that ``to_excel`` stores text starting with ``=`` as text, not a formula."""
     monkeypatch.setattr(client, "get_prices", lambda **_: formula_frame(wide))
     path = client.to_excel(tmp_path / "out.xlsx", wide=wide)
     assert_formulas_are_text(path, "prices", wide)
@@ -375,7 +375,7 @@ def test_to_excel_keeps_formulas_as_text(
 def test_to_excel_rejects_extensions_pandas_cannot_write(
     client: WorldBankCommodities, tmp_path: Path, name: str
 ) -> None:
-    """``to_excel`` refuses a name pandas has no Excel writer for, as before."""
+    """This function checks that ``to_excel`` refuses a name pandas has no Excel writer for, as before."""
     suffix = name.partition(".")[2]
     with pytest.raises(ValueError, match=f"No engine for filetype: '{suffix}'"):
         client.to_excel(tmp_path / name, freq="monthly")
@@ -383,7 +383,7 @@ def test_to_excel_rejects_extensions_pandas_cannot_write(
 
 
 def test_to_parquet_roundtrip(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_parquet`` writes a Parquet file that reads back intact."""
+    """This function checks that ``to_parquet`` writes a Parquet file that reads back intact."""
     path = client.to_parquet(tmp_path / "out.parquet", freq="monthly")
     assert path.exists()
     back = pd.read_parquet(path)
@@ -392,7 +392,7 @@ def test_to_parquet_roundtrip(client: WorldBankCommodities, tmp_path: Path) -> N
 
 
 def test_to_json_records(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """``to_json`` writes a list of record objects."""
+    """This function checks that ``to_json`` writes a list of record objects."""
     path = client.to_json(tmp_path / "out.json", freq="monthly")
     assert path.exists()
     back = pd.read_json(path)
@@ -401,7 +401,7 @@ def test_to_json_records(client: WorldBankCommodities, tmp_path: Path) -> None:
 
 
 def test_to_json_wide_keeps_date(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """Wide JSON output preserves the date (index reset into a column)."""
+    """This function checks that wide JSON output preserves the date (index reset into a column)."""
     path = client.to_json(tmp_path / "w.json", freq="monthly", wide=True)
     back = pd.read_json(path)
     assert "date" in back.columns
@@ -409,7 +409,7 @@ def test_to_json_wide_keeps_date(client: WorldBankCommodities, tmp_path: Path) -
 
 
 def test_get_prices_change_mom(client: WorldBankCommodities) -> None:
-    """``change="mom"`` returns period-over-period percentage changes."""
+    """This function checks that ``change="mom"`` returns period-over-period percentage changes."""
     frame = client.get_prices("monthly", commodities="Crude oil, Brent", change="mom")
     # Brent is 10, 11, 12; first month has no prior, so two changes remain.
     assert len(frame) == 2
@@ -419,7 +419,8 @@ def test_get_prices_change_mom(client: WorldBankCommodities) -> None:
 
 
 def _gap_client(monkeypatch: pytest.MonkeyPatch, gap: int) -> WorldBankCommodities:
-    """Return a client whose Brent series has one missing period.
+    """
+    This function returns a client whose Brent series has one missing period.
 
     Monthly data run 1960M01-1961M04 and annual data 1960-1964, with Brent at
     ``10 + i`` for the ``i``-th period except period ``gap``, which holds the
@@ -458,7 +459,7 @@ def _gap_client(monkeypatch: pytest.MonkeyPatch, gap: int) -> WorldBankCommoditi
 
 
 def test_get_prices_change_mom_skips_gap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A month whose previous month is missing gets no mom change."""
+    """This function checks that a month whose previous month is missing gets no mom change."""
     client = _gap_client(monkeypatch, gap=2)  # 1960-03 missing
     frame = client.get_prices("monthly", commodities="Brent", change="mom")
     dates = set(frame["date"])
@@ -478,7 +479,7 @@ def test_get_prices_change_mom_skips_gap(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_get_prices_change_yoy_matches_same_month(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Monthly yoy compares with the same month a year earlier, across a gap."""
+    """This function checks that monthly yoy compares with the same month a year earlier, across a gap."""
     client = _gap_client(monkeypatch, gap=2)  # 1960-03 missing
     frame = client.get_prices("monthly", commodities="Brent", change="yoy")
     by_date = frame.set_index("date")["price"]
@@ -493,7 +494,7 @@ def test_get_prices_change_yoy_matches_same_month(
 def test_get_prices_change_annual_skips_gap(
     monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
-    """An annual change after a missing year is not taken against an older year."""
+    """This function checks that an annual change after a missing year is not taken against an older year."""
     client = _gap_client(monkeypatch, gap=2)  # 1962 missing
     frame = client.get_prices("annual", commodities="Brent", change=change)
     by_date = frame.set_index("date")["price"]
@@ -503,13 +504,13 @@ def test_get_prices_change_annual_skips_gap(
 
 
 def test_get_prices_change_invalid_raises(client: WorldBankCommodities) -> None:
-    """An unknown ``change`` value raises ``ValueError``."""
+    """This function checks that an unknown ``change`` value raises ``ValueError``."""
     with pytest.raises(ValueError, match="Unknown change"):
         client.get_prices("monthly", change="weekly")
 
 
 def test_select_new_picks_newer_and_unseen() -> None:
-    """New rows are those with a newer date or an unseen commodity."""
+    """This function checks that new rows are those with a newer date or an unseen commodity."""
     existing = pd.DataFrame(
         {
             "date": pd.to_datetime(["1960-01-01", "1960-02-01"]),
@@ -537,7 +538,7 @@ def test_select_new_picks_newer_and_unseen() -> None:
 
 
 def test_select_new_detects_revision() -> None:
-    """A changed price for an already-stored key counts as new/revised."""
+    """This function checks that a changed price for an already-stored key counts as new/revised."""
     existing = pd.DataFrame(
         {
             "date": pd.to_datetime(["1960-01-01"]),
@@ -558,7 +559,7 @@ def test_select_new_detects_revision() -> None:
 
 
 def test_select_new_ignores_unchanged() -> None:
-    """An identical price for an existing key is not selected."""
+    """This function checks that an identical price for an existing key is not selected."""
     frame = pd.DataFrame(
         {
             "date": pd.to_datetime(["1960-01-01"]),
@@ -570,7 +571,7 @@ def test_select_new_ignores_unchanged() -> None:
 
 
 def test_select_new_empty_existing_returns_all() -> None:
-    """With no prior history, every fresh row is considered new."""
+    """This function checks that with no prior history, every fresh row is considered new."""
     fresh = pd.DataFrame({"date": [pd.Timestamp("1960-01-01")], "commodity": ["X"]})
     out = WorldBankCommodities._select_new(fresh, fresh.iloc[0:0])
     assert len(out) == 1
@@ -579,7 +580,7 @@ def test_select_new_empty_existing_returns_all() -> None:
 def test_update_csv_first_run_writes_everything(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """The first run writes the full extract to a fresh file."""
+    """This function checks that the first run writes the full extract to a fresh file."""
     path = tmp_path / "prices.csv"
     new = client.update_csv(path, freq="monthly")
     assert path.exists()
@@ -590,7 +591,7 @@ def test_update_csv_first_run_writes_everything(
 def test_update_csv_appends_only_new(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A later run appends only observations newer than what is stored."""
+    """This function checks that a later run appends only observations newer than what is stored."""
     path = tmp_path / "prices.csv"
 
     # Seed the file with only the first month of Brent.
@@ -614,7 +615,7 @@ def test_update_csv_appends_only_new(
 def test_update_csv_idempotent_second_run(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """Running twice in a row appends nothing the second time."""
+    """This function checks that running twice in a row appends nothing the second time."""
     path = tmp_path / "prices.csv"
     client.update_csv(path, freq="monthly")
     new = client.update_csv(path, freq="monthly")  # nothing left to add
@@ -623,7 +624,7 @@ def test_update_csv_idempotent_second_run(
 
 
 def test_new_observations_from_dataframe(client: WorldBankCommodities) -> None:
-    """Only rows missing from the given DataFrame are returned."""
+    """This function checks that only rows missing from the given DataFrame are returned."""
     full = client.get_prices("monthly")
     # Pretend we only have Brent's first month.
     have = full[
@@ -638,7 +639,7 @@ def test_new_observations_from_dataframe(client: WorldBankCommodities) -> None:
 def test_new_observations_from_csv_path(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A long CSV path is accepted as the 'already extracted' source."""
+    """This function checks that a long CSV path is accepted as the 'already extracted' source."""
     path = tmp_path / "have.csv"
     client.get_prices("monthly").iloc[:1].to_csv(path, index=False)
     missing = client.new_observations(path, freq="monthly")
@@ -646,7 +647,7 @@ def test_new_observations_from_csv_path(
 
 
 def test_new_observations_up_to_date_is_empty(client: WorldBankCommodities) -> None:
-    """When nothing is missing, an empty frame is returned."""
+    """This function checks that when nothing is missing, an empty frame is returned."""
     full = client.get_prices("monthly")
     assert client.new_observations(full, freq="monthly").empty
 
@@ -654,7 +655,7 @@ def test_new_observations_up_to_date_is_empty(client: WorldBankCommodities) -> N
 def test_new_observations_excludes_revisions_when_disabled(
     client: WorldBankCommodities,
 ) -> None:
-    """With include_revisions=False a changed price is not returned."""
+    """This function checks that with include_revisions=False a changed price is not returned."""
     full = client.get_prices("monthly")
     stale = full.copy()
     stale.loc[stale.index[0], "price"] = 99999.0  # pretend we stored a revision
@@ -667,7 +668,7 @@ def test_new_observations_excludes_revisions_when_disabled(
 def test_update_csv_overwrites_revision(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A stale stored value is overwritten by the freshly fetched one."""
+    """This function checks that a stale stored value is overwritten by the freshly fetched one."""
     path = tmp_path / "prices.csv"
 
     # Seed with a deliberately wrong (stale) price for a real key.
@@ -697,7 +698,7 @@ def test_update_csv_overwrites_revision(
 def test_update_csv_rejects_wide_file(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A wide CSV (no commodity column) is rejected with a clear error."""
+    """This function checks that a wide CSV (no commodity column) is rejected with a clear error."""
     path = tmp_path / "wide.csv"
     client.get_prices("monthly", wide=True).to_csv(path)
     with pytest.raises(ValueError, match="not a long-format extract"):
@@ -707,7 +708,7 @@ def test_update_csv_rejects_wide_file(
 def test_every_download_goes_to_the_server(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Nothing is kept on disk: a second download is sent again."""
+    """This function checks that nothing is kept on disk: a second download is sent again."""
     monkeypatch.chdir(tmp_path)
     wb = WorldBankCommodities()
     wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
@@ -729,7 +730,7 @@ def test_every_download_goes_to_the_server(
 
 
 def test_get_prices_tolerates_int_bounds(client: WorldBankCommodities) -> None:
-    """A bare int year is read as that year, not as epoch nanoseconds."""
+    """This function checks that a bare int year is read as that year, not as epoch nanoseconds."""
     frame = client.get_prices("annual", start=cast("str", 1961))
     assert frame["date"].dt.year.unique().tolist() == [1961, 1962]
 
@@ -737,7 +738,7 @@ def test_get_prices_tolerates_int_bounds(client: WorldBankCommodities) -> None:
 def test_download_is_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Downloads log URL, status and size."""
+    """This function checks that downloads log URL, status and size."""
     wb = WorldBankCommodities()
     wb._url_cache = {"monthly": "http://example/monthly.xlsx"}
     monkeypatch.setattr(
@@ -753,7 +754,7 @@ def test_download_is_logged(
 def test_discover_urls_is_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Scraping the landing page logs the request and the links found."""
+    """This function checks that scraping the landing page logs the request and the links found."""
     wb = WorldBankCommodities()
     html = '<a href="https://thedocs.worldbank.org/x/CMO-Historical-Data-Monthly.xlsx">'
     monkeypatch.setattr(wb.session, "get", lambda *a, **k: _FakeResponse(text=html))
@@ -766,7 +767,7 @@ def test_discover_urls_is_logged(
 def test_load_logs_parse_summary(
     client: WorldBankCommodities, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Parsing a sheet reports rows and series at INFO; reuse at DEBUG."""
+    """This function checks that parsing a sheet reports rows and series at INFO; reuse at DEBUG."""
     with caplog.at_level(logging.DEBUG, logger="worldbank_commodities"):
         client.get_prices(freq="monthly")
         client.get_prices(freq="monthly")
@@ -777,7 +778,7 @@ def test_load_logs_parse_summary(
 def test_writers_log_rows_written(
     client: WorldBankCommodities, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Every export logs how many rows went where."""
+    """This function checks that every export logs how many rows went where."""
     path = tmp_path / "p.csv"
     with caplog.at_level(logging.INFO, logger="worldbank_commodities"):
         client.to_csv(path, freq="monthly")
@@ -788,7 +789,7 @@ def test_writers_log_rows_written(
 def test_update_csv_logs_each_outcome(
     client: WorldBankCommodities, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """update_csv logs creating, then finding nothing new."""
+    """This function checks that update_csv logs creating, then finding nothing new."""
     path = tmp_path / "prices.csv"
     with caplog.at_level(logging.INFO, logger="worldbank_commodities"):
         client.update_csv(path, freq="monthly")
@@ -801,13 +802,13 @@ _BRENT = "Crude oil, Brent"
 
 
 def test_get_prices_default_shape_unchanged(client: WorldBankCommodities) -> None:
-    """Without the new flags the long frame keeps its original columns."""
+    """This function checks that without the new flags the long frame keeps its original columns."""
     frame = client.get_prices("monthly")
     assert list(frame.columns) == ["date", "mdates", "commodity", "price", "unit"]
 
 
 def test_get_prices_tidy_shape(client: WorldBankCommodities) -> None:
-    """``tidy=True`` returns exactly date, commodity, value, unit."""
+    """This function checks that ``tidy=True`` returns exactly date, commodity, value, unit."""
     frame = client.get_prices("monthly", tidy=True)
     assert_tidy(frame, "commodity")
     assert len(frame) == 5
@@ -820,7 +821,7 @@ def test_get_prices_tidy_shape(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_tidy_annual_and_change(client: WorldBankCommodities) -> None:
-    """Annual dates are 1 Jan; percentage changes carry the unit ``%``."""
+    """This function checks that annual dates are 1 Jan; percentage changes carry the unit ``%``."""
     annual = client.get_prices("annual", tidy=True)
     assert_tidy(annual, "commodity")
     assert annual["date"].iloc[0] == pd.Timestamp("1960-01-01")
@@ -829,7 +830,7 @@ def test_get_prices_tidy_annual_and_change(client: WorldBankCommodities) -> None
 
 
 def test_get_indices_tidy_shape(client: WorldBankCommodities) -> None:
-    """Tidy indices use the ``index`` dimension and the 2010=100 unit."""
+    """This function checks that tidy indices use the ``index`` dimension and the 2010=100 unit."""
     frame = client.get_indices("monthly", tidy=True)
     assert_tidy(frame, "index")
     assert frame["index"].unique().tolist() == ["Energy", "Non-energy"]
@@ -837,7 +838,7 @@ def test_get_indices_tidy_shape(client: WorldBankCommodities) -> None:
 
 
 def test_get_prices_wide_and_tidy_conflict(client: WorldBankCommodities) -> None:
-    """Asking for both the wide and the tidy shape is an error."""
+    """This function checks that asking for both the wide and the tidy shape is an error."""
     with pytest.raises(ValueError, match="mutually exclusive"):
         client.get_prices("monthly", wide=True, tidy=True)
     with pytest.raises(ValueError, match="mutually exclusive"):
@@ -845,7 +846,7 @@ def test_get_prices_wide_and_tidy_conflict(client: WorldBankCommodities) -> None
 
 
 def test_get_prices_as_polars(client: WorldBankCommodities) -> None:
-    """``as_polars`` returns polars frames for every shape."""
+    """This function checks that ``as_polars`` returns polars frames for every shape."""
     pl = pytest.importorskip("polars")
     tidy = client.get_prices("monthly", tidy=True, as_polars=True)
     assert isinstance(tidy, pl.DataFrame)
@@ -860,7 +861,7 @@ def test_get_prices_as_polars(client: WorldBankCommodities) -> None:
 def test_as_polars_missing_dependency(
     client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without polars installed, ``as_polars`` explains how to get it."""
+    """This function checks that without polars installed, ``as_polars`` explains how to get it."""
     # A None entry in sys.modules makes ``import polars`` raise ImportError.
     monkeypatch.setitem(sys.modules, "polars", None)
     with pytest.raises(
@@ -872,7 +873,7 @@ def test_as_polars_missing_dependency(
 def test_to_parquet_tidy_round_trip(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A tidy Parquet extract reads back equal to the frame."""
+    """This function checks that a tidy Parquet extract reads back equal to the frame."""
     path = client.to_parquet(tmp_path / "t.parquet", freq="monthly", tidy=True)
     pd.testing.assert_frame_equal(
         pd.read_parquet(path), client.get_prices("monthly", tidy=True)
@@ -882,7 +883,7 @@ def test_to_parquet_tidy_round_trip(
 def test_update_csv_tidy_first_run_and_idempotent(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """Tidy update_csv writes everything once, then leaves the file alone."""
+    """This function checks that a tidy update_csv writes everything once, then leaves the file alone."""
     path = tmp_path / "tidy.csv"
     assert len(client.update_csv(path, freq="monthly", tidy=True)) == 5
     assert list(pd.read_csv(path).columns) == TIDY_PRICE_COLUMNS
@@ -894,7 +895,7 @@ def test_update_csv_tidy_first_run_and_idempotent(
 def test_update_csv_tidy_appends_only_new(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """Only rows missing from the tidy CSV are added."""
+    """This function checks that only rows missing from the tidy CSV are added."""
     path = tmp_path / "tidy.csv"
     client.get_prices("monthly", tidy=True).iloc[:2].to_csv(path, index=False)
     assert len(client.update_csv(path, freq="monthly", tidy=True)) == 3
@@ -904,7 +905,7 @@ def test_update_csv_tidy_appends_only_new(
 def test_update_csv_tidy_overwrites_revision_and_keeps_history(
     client: WorldBankCommodities, tmp_path: Path
 ) -> None:
-    """A revised tidy value is overwritten; stored history is kept."""
+    """This function checks that a revised tidy value is overwritten; stored history is kept."""
     path = tmp_path / "tidy.csv"
     client.update_csv(path, freq="monthly", tidy=True)
     stored = pd.read_csv(path)
@@ -923,7 +924,7 @@ def test_update_csv_tidy_overwrites_revision_and_keeps_history(
 
 
 def test_new_observations_tidy(client: WorldBankCommodities, tmp_path: Path) -> None:
-    """new_observations compares against a tidy frame or tidy CSV."""
+    """This function checks that new_observations compares against a tidy frame or tidy CSV."""
     full = client.get_prices("monthly", tidy=True)
     missing = client.new_observations(full.iloc[1:], freq="monthly", tidy=True)
     pd.testing.assert_frame_equal(missing, full.iloc[:1].reset_index(drop=True))
@@ -936,7 +937,7 @@ def test_new_observations_tidy(client: WorldBankCommodities, tmp_path: Path) -> 
 def test_get_indices_exact_name_keeps_only_that_index(
     client: WorldBankCommodities, term: str
 ) -> None:
-    """A full index name keeps just that index, not every name containing it."""
+    """This function checks that a full index name keeps just that index, not every name containing it."""
     frame = client.get_indices("monthly", indices=term)
     assert set(frame["index"]) == {"Energy"}
 
@@ -944,6 +945,6 @@ def test_get_indices_exact_name_keeps_only_that_index(
 def test_get_prices_mixes_exact_names_and_substrings(
     client: WorldBankCommodities,
 ) -> None:
-    """Each term is exact when it is a full name, a substring otherwise."""
+    """This function checks that each term is exact when it is a full name, a substring otherwise."""
     frame = client.get_prices("monthly", commodities=["crude oil, brent", "gas"])
     assert set(frame["commodity"]) == {"Crude oil, Brent", "Natural gas, Europe"}

@@ -1,19 +1,19 @@
 """
-Value types: :class:`RateLimit` and :class:`Commodity`.
+This module defines the value types :class:`RateLimit` and :class:`Commodity`.
 
 Immutable dataclasses with no HTTP: a request limit and where it is stated,
 and one Pink Sheet series with its unit.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from dataclasses import dataclass  # Builds the immutable value types.
+from dataclasses import dataclass  # For the immutable value types
 
 
 @dataclass(frozen=True)
 class RateLimit:
     """
-    A request limit and where it is stated.
+    This class holds a request limit and where it is stated.
 
     The client spaces its requests to each host by at least :attr:`interval`
     seconds. It is a small local copy of the ``RateLimit`` of the author's
@@ -30,7 +30,7 @@ class RateLimit:
 
     def __post_init__(self) -> None:
         """
-        Reject a rate that is not positive.
+        This method rejects a rate that is not positive.
 
         Raises:
             ValueError: If ``requests_per_second`` is zero, negative or NaN.
@@ -45,7 +45,7 @@ class RateLimit:
     @property
     def interval(self) -> float:
         """
-        Minimum seconds between two requests to the same host.
+        This method returns the minimum seconds between two requests to the same host.
 
         Returns:
             float: ``1 / requests_per_second``.
@@ -54,7 +54,7 @@ class RateLimit:
 
     def describe(self) -> str:
         """
-        Return the limit in words, for error messages.
+        This method returns the limit in words, for error messages.
 
         Returns:
             str: For example ``"1 request every 1 s (no published limit; ...)"``.
@@ -66,7 +66,7 @@ class RateLimit:
 @dataclass(frozen=True)
 class Commodity:
     """
-    Immutable metadata describing a single commodity price series.
+    This class holds immutable metadata describing a single commodity price series.
 
     Each column in a Pink Sheet worksheet corresponds to one commodity, labelled
     by a human-readable name and quoted in a specific unit. This small value type
@@ -85,7 +85,7 @@ class Commodity:
 
     def __str__(self) -> str:  # pragma: no cover - cosmetic
         """
-        Return a compact ``"name (unit)"`` representation of the series.
+        This method returns a compact ``"name (unit)"`` representation of the series.
 
         Returns:
             str: The commodity name followed by its unit in parentheses.

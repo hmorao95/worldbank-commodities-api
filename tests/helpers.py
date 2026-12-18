@@ -1,4 +1,5 @@
-"""Shared test helpers: a synthetic Pink Sheet workbook and a fake response.
+"""
+This module provides shared test helpers: a synthetic Pink Sheet workbook and a fake response.
 
 The tests never touch the network: a synthetic in-memory workbook that mimics
 the real Pink Sheet layout is built once and fed to the client either by
@@ -6,15 +7,15 @@ monkeypatching :meth:`WorldBankCommodities._download_workbook` or by stubbing
 the ``requests.Session`` used for HTTP.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd
-from openpyxl import load_workbook
+import pandas as pd  # For the expected frames and dtypes
+from openpyxl import load_workbook  # For reading back the written workbook
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For the workbook path type hint
 
 # Column layout of the fake sheet: (commodity name, unit).
 FAKE_COLUMNS = [
@@ -24,7 +25,7 @@ FAKE_COLUMNS = [
 
 
 def price_rows(periods: list[str]) -> list[list[object]]:
-    """Build the price-sheet rows: title rows, a name row, a unit row, data."""
+    """This function builds the price-sheet rows: title rows, a name row, a unit row, data."""
     rows: list[list[object]] = [
         ["World Bank Commodity Price Data (The Pink Sheet)", None, None],
         ["some description", None, None],
@@ -45,7 +46,7 @@ TIDY_PRICE_COLUMNS = ["date", "commodity", "value", "unit"]
 
 
 def assert_tidy(frame: pd.DataFrame, dim: str) -> None:
-    """Check the exact tidy columns, their order, dtypes and index."""
+    """This function checks the exact tidy columns, their order, dtypes and index."""
     assert list(frame.columns) == ["date", dim, "value", "unit"]
     assert frame["date"].dtype == "datetime64[ns]"
     assert frame[dim].dtype == "string"
@@ -62,7 +63,8 @@ FORMULA_INDEX = "=2+2"
 
 
 def formula_frame(wide: bool) -> pd.DataFrame:
-    """Build a prices-shaped frame whose text starts with ``=``.
+    """
+    This function builds a prices-shaped frame whose text starts with ``=``.
 
     The long shape has a ``date`` column; the wide shape a date index named
     :data:`FORMULA_INDEX`. Both carry :data:`FORMULA_VALUE` as a value and
@@ -84,7 +86,7 @@ def formula_frame(wide: bool) -> pd.DataFrame:
 
 
 def assert_formulas_are_text(path: Path | str, sheet: str, wide: bool) -> None:
-    """Check that every ``=`` string in the workbook was stored as text."""
+    """This function checks that every ``=`` string in the workbook was stored as text."""
     cells = [
         cell
         for row in load_workbook(path)[sheet].iter_rows()
