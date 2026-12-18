@@ -1,4 +1,5 @@
-"""Tests for the request limit of :class:`WorldBankCommodities`.
+"""
+This module tests the request limit of :class:`WorldBankCommodities`.
 
 No network: ``session.get`` is a stub. The throttle's sleeps are recorded by
 the autouse ``throttle_waits`` fixture (see ``conftest.py``) and the retry
@@ -6,22 +7,22 @@ sleeps by patching ``time.sleep``, so both can be asserted separately. The
 clock the throttle reads is frozen so the spacing is exact.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
-import threading
-import time
+import logging  # For capturing the WARNING log lines
+import threading  # For concurrent downloads from several threads
+import time  # For freezing the monotonic clock
 
-import pytest
-import requests
+import pytest  # For fixtures, monkeypatching and expected errors
+import requests  # For building real responses
 
 from worldbank_commodities import (
-    RATE_LIMIT,
-    RateLimit,
-    RateLimitError,
-    WorldBankCommodities,
+    RATE_LIMIT,  # For the published request limit
+    RateLimit,  # For the request limit type
+    RateLimitError,  # For the error a faster rate raises
+    WorldBankCommodities,  # For the client under test
 )
-from worldbank_commodities import client as client_module
+from worldbank_commodities import client as client_module  # For patching module seams
 
 _URL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Monthly.xlsx"
 _ANNUAL = "https://thedocs.worldbank.org/en/doc/abc/CMO-Historical-Data-Annual.xlsx"
@@ -34,7 +35,7 @@ _REAL_THROTTLE_SLEEP = client_module._throttle_sleep
 def _response(
     status: int, body: bytes = b"ok", retry_after: str | None = None
 ) -> requests.Response:
-    """Build a real response with a status, a body and an optional Retry-After."""
+    """This function builds a real response with a status, a body and an optional Retry-After."""
     resp = requests.Response()
     resp.status_code = status
     resp._content = body
@@ -46,13 +47,13 @@ def _response(
 
 @pytest.fixture
 def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stop ``time.monotonic`` so no real time passes between requests."""
+    """This function stops ``time.monotonic`` so no real time passes between requests."""
     monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
 
 
 @pytest.fixture
 def retry_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Record retry sleeps instead of sleeping; pin the jitter to 1."""
+    """This function records retry sleeps instead of sleeping and pins the jitter to 1."""
     waits: list[float] = []
     monkeypatch.setattr(time, "sleep", waits.append)
     monkeypatch.setattr(client_module, "_jitter", lambda: 1.0)
@@ -60,7 +61,7 @@ def retry_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 def test_rate_limit_constant() -> None:
-    """One request per second, and the source says no number is published."""
+    """This function checks that the limit is one request per second and that the source says no number is published."""
     assert RATE_LIMIT.requests_per_second == pytest.approx(1.0)
     assert RATE_LIMIT.interval == pytest.approx(1.0)
     assert "no published limit" in RATE_LIMIT.source
@@ -71,44 +72,44 @@ def test_rate_limit_constant() -> None:
 
 @pytest.mark.parametrize("rate", [0.0, -1.0, float("nan")])
 def test_rate_limit_must_be_positive(rate: float) -> None:
-    """A RateLimit of zero, a negative or NaN rate is rejected."""
+    """This function checks that a RateLimit of zero, a negative or NaN rate is rejected."""
     with pytest.raises(ValueError, match="must be positive"):
         RateLimit(rate)
 
 
 @pytest.mark.parametrize("rate", [None, 0, 0.0])
 def test_default_and_none_use_the_limit(rate: float | None) -> None:
-    """None or 0 means the limit's own rate: the throttle cannot be disabled."""
+    """This function checks that None or 0 means the limit's own rate: the throttle cannot be disabled."""
     wb = WorldBankCommodities(requests_per_second=rate)
     assert wb._throttle.interval == pytest.approx(RATE_LIMIT.interval)
 
 
 def test_default_rate_equals_the_limit() -> None:
-    """The default client spaces requests by exactly the limit's interval."""
+    """This function checks that the default client spaces requests by exactly the limit's interval."""
     assert WorldBankCommodities()._throttle.interval == pytest.approx(1.0)
 
 
 def test_slower_rate_is_allowed() -> None:
-    """A rate below the limit is kept."""
+    """This function checks that a rate below the limit is kept."""
     wb = WorldBankCommodities(requests_per_second=0.25)
     assert wb._throttle.interval == pytest.approx(4.0)
 
 
 @pytest.mark.parametrize("rate", [1.5, 10.0])
 def test_faster_rate_raises(rate: float) -> None:
-    """Asking for more than the limit fails at construction."""
+    """This function checks that asking for more than the limit fails at construction."""
     with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
         WorldBankCommodities(requests_per_second=rate)
 
 
 def test_negative_rate_raises() -> None:
-    """A negative rate is a usage error."""
+    """This function checks that a negative rate is a usage error."""
     with pytest.raises(RateLimitError, match="0 or more"):
         WorldBankCommodities(requests_per_second=-1)
 
 
 def test_rate_limit_error_is_a_value_error() -> None:
-    """Callers catching ValueError keep working."""
+    """This function checks that callers catching ValueError keep working."""
     assert issubclass(RateLimitError, ValueError)
 
 
@@ -117,7 +118,7 @@ def test_page_and_workbooks_wait_per_host(
     frozen_clock: None,
     throttle_waits: list[float],
 ) -> None:
-    """The first request to each host is free; later ones wait the interval."""
+    """This function checks that the first request to each host is free; later ones wait the interval."""
     wb = WorldBankCommodities()
     answers = [_response(200, _PAGE.encode()), _response(200), _response(200)]
     monkeypatch.setattr(wb.session, "get", lambda *_a, **_k: answers.pop(0))
@@ -132,7 +133,7 @@ def test_repeat_downloads_each_wait(
     frozen_clock: None,
     throttle_waits: list[float],
 ) -> None:
-    """Nothing is kept on disk: every download is sent and waits its turn."""
+    """This function checks that nothing is kept on disk: every download is sent and waits its turn."""
     wb = WorldBankCommodities()
     wb._url_cache = {"monthly": _URL}
     calls: list[str] = []
@@ -154,7 +155,7 @@ def test_every_retry_waits_on_the_throttle(
     throttle_waits: list[float],
     retry_sleeps: list[float],
 ) -> None:
-    """Retries go through the throttle too, after the retry wait."""
+    """This function checks that retries go through the throttle too, after the retry wait."""
     wb = WorldBankCommodities(requests_per_second=0.5)
     wb._url_cache = {"monthly": _URL}
     answers = [_response(503), _response(503), _response(200)]
@@ -169,7 +170,7 @@ def test_clients_share_one_budget_per_host(
     frozen_clock: None,
     throttle_waits: list[float],
 ) -> None:
-    """A second client does not get a fresh allowance for the same host."""
+    """This function checks that a second client does not get a fresh allowance for the same host."""
     first = WorldBankCommodities()
     second = WorldBankCommodities()
     for wb in (first, second):
@@ -183,7 +184,7 @@ def test_clients_share_one_budget_per_host(
 def test_threads_share_one_budget(
     monkeypatch: pytest.MonkeyPatch, throttle_waits: list[float]
 ) -> None:
-    """Concurrent downloads from several threads are spaced, not simultaneous."""
+    """This function checks that concurrent downloads from several threads are spaced, not simultaneous."""
     wb = WorldBankCommodities()
     wb._url_cache = {"monthly": _URL}
     monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
@@ -204,7 +205,7 @@ def test_long_retry_after_is_not_cut_short(
     retry_sleeps: list[float],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A Retry-After above 120s is not retried early; the 429 is raised."""
+    """This function checks that a Retry-After above 120s is not retried early; the 429 is raised."""
     wb = WorldBankCommodities()
     wb._url_cache = {"monthly": _URL}
     calls: list[int] = []
@@ -235,12 +236,12 @@ def test_long_retry_after_is_not_cut_short(
     ],
 )
 def test_retry_after_too_long(status: int, header: str | None, expected: bool) -> None:
-    """Only a numeric Retry-After over 120s on 429/503 ends the retries."""
+    """This function checks that only a numeric Retry-After over 120s on 429/503 ends the retries."""
     assert client_module._retry_after_too_long(status, header) is expected
 
 
 def test_real_throttle_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The seam sleeps through ``time.sleep``."""
+    """This function checks that the seam sleeps through ``time.sleep``."""
     waits: list[float] = []
     monkeypatch.setattr(time, "sleep", waits.append)
     _REAL_THROTTLE_SLEEP(0.5)

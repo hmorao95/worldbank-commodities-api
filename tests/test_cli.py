@@ -1,35 +1,39 @@
-"""Tests for :mod:`worldbank_commodities.cli`, the command-line interface."""
+"""This module tests :mod:`worldbank_commodities.cli`, the command-line interface."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
-import sys
-from typing import TYPE_CHECKING
+import logging  # For checking the configured log levels
+import sys  # For patching the command-line arguments
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import fire
-import pandas as pd
-import pytest
-import requests
+import fire  # For running subcommands through Fire
+import pandas as pd  # For the empty frames the fakes return
+import pytest  # For fixtures, monkeypatching and parametrising
+import requests  # For a network error the CLI must report
 
-from helpers import TIDY_PRICE_COLUMNS, assert_formulas_are_text, formula_frame
-from worldbank_commodities import cli as cli_module
+from helpers import (
+    TIDY_PRICE_COLUMNS,  # For the expected tidy column order
+    assert_formulas_are_text,  # For checking that formulas stay text
+    formula_frame,  # For a frame with formula-like text
+)
+from worldbank_commodities import cli as cli_module  # For the CLI facade under test
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For the tmp_path type hints
 
-    from worldbank_commodities import WorldBankCommodities
+    from worldbank_commodities import WorldBankCommodities  # For the client type hint
 
 
 @pytest.fixture
 def cli(client: WorldBankCommodities) -> cli_module._Cli:
-    """The Fire CLI facade, bound to the mocked client (home is faked in conftest)."""
+    """This function returns the Fire CLI facade, bound to the mocked client (home is faked in conftest)."""
     facade = cli_module._Cli()
     facade._wb = client  # swap the real client for the offline mock
     return facade
 
 
 def test_cli_update_csv(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """The update_csv subcommand writes the file and reports the count."""
+    """This function checks that the update_csv subcommand writes the file and reports the count."""
     out = tmp_path / "prices.csv"
     msg = fire.Fire(cli, command=["update_csv", str(out), "--freq", "monthly"])
     assert out.exists()
@@ -37,7 +41,7 @@ def test_cli_update_csv(cli: cli_module._Cli, tmp_path: Path) -> None:
 
 
 def test_cli_new_observations(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """The new_observations subcommand prints the missing rows."""
+    """This function checks that the new_observations subcommand prints the missing rows."""
     have = tmp_path / "have.csv"
     cli._wb.get_prices("monthly").iloc[:1].to_csv(have, index=False)
     out = fire.Fire(cli, command=["new_observations", str(have), "--freq", "monthly"])
@@ -45,7 +49,7 @@ def test_cli_new_observations(cli: cli_module._Cli, tmp_path: Path) -> None:
 
 
 def test_cli_list_commodities(cli: cli_module._Cli) -> None:
-    """The list_commodities subcommand prints the catalog."""
+    """This function checks that the list_commodities subcommand prints the catalog."""
     out = fire.Fire(cli, command=["list_commodities", "--freq", "monthly"])
     assert "Crude oil, Brent" in out
 
@@ -53,7 +57,7 @@ def test_cli_list_commodities(cli: cli_module._Cli) -> None:
 def test_cli_reports_errors_cleanly(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An expected error exits 1 with a concise message, not a traceback."""
+    """This function checks that an expected error exits 1 with a concise message, not a traceback."""
     # An unknown frequency raises ValueError before any network access.
     monkeypatch.setattr(
         sys, "argv", ["worldbank-commodities", "get-prices", "--freq", "weekly"]
@@ -65,7 +69,7 @@ def test_cli_reports_errors_cleanly(
 
 
 def test_cli_bare_year_bounds_filter_by_year(cli: cli_module._Cli) -> None:
-    """``--start 1961 --end 1961`` keeps 1961 only (Fire passes ints)."""
+    """This function checks that ``--start 1961 --end 1961`` keeps 1961 only (Fire passes ints)."""
     out = fire.Fire(
         cli,
         command=["get_prices", "--freq", "annual", "--start", "1961", "--end", "1961"],
@@ -76,7 +80,7 @@ def test_cli_bare_year_bounds_filter_by_year(cli: cli_module._Cli) -> None:
 
 
 def test_cli_bare_year_end_covers_whole_year(cli: cli_module._Cli) -> None:
-    """``--end 1960`` (an int from Fire) keeps every month of 1960."""
+    """This function checks that ``--end 1960`` (an int from Fire) keeps every month of 1960."""
     out = fire.Fire(
         cli, command=["get_prices", "--freq", "monthly", "--end", "1960", "--tidy"]
     )
@@ -101,15 +105,15 @@ def test_cli_bare_year_end_covers_whole_year(cli: cli_module._Cli) -> None:
 def test_cli_date_bounds_reach_library_as_text(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: list[str]
 ) -> None:
-    """Every date-bounded command hands bare years on as strings."""
+    """This function checks that every date-bounded command hands bare years on as strings."""
     seen: dict[str, object] = {}
 
     class _Recorder:
-        """Fake client recording the date bounds it is called with."""
+        """This class is a fake client recording the date bounds it is called with."""
 
         @staticmethod
         def _record(*args: object, **kwargs: object) -> pd.DataFrame:
-            """Store ``start``/``end`` and return an empty frame."""
+            """This method stores ``start``/``end`` and returns an empty frame."""
             seen.update(start=kwargs["start"], end=kwargs["end"])
             return pd.DataFrame()
 
@@ -125,7 +129,7 @@ def test_cli_date_bounds_reach_library_as_text(
 
 
 def test_cli_get_prices_prints(cli: cli_module._Cli) -> None:
-    """get_prices prints a table containing the requested series."""
+    """This function checks that get_prices prints a table containing the requested series."""
     out = fire.Fire(
         cli,
         command=[
@@ -140,7 +144,7 @@ def test_cli_get_prices_prints(cli: cli_module._Cli) -> None:
 
 
 def test_cli_get_prices_out_writes(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """get_prices --out writes a wide CSV and reports the row count."""
+    """This function checks that get_prices --out writes a wide CSV and reports the row count."""
     out = tmp_path / "cli.csv"
     msg = fire.Fire(
         cli,
@@ -154,7 +158,7 @@ def test_cli_get_prices_out_writes(cli: cli_module._Cli, tmp_path: Path) -> None
 def test_cli_get_prices_out_xlsx_writes_excel(
     cli: cli_module._Cli, tmp_path: Path
 ) -> None:
-    """get_prices --out with an .xlsx name writes a real Excel workbook."""
+    """This function checks that get_prices --out with an .xlsx name writes a real Excel workbook."""
     out = tmp_path / "cli.xlsx"
     fire.Fire(
         cli,
@@ -166,7 +170,7 @@ def test_cli_get_prices_out_xlsx_writes_excel(
 
 
 def test_cli_to_excel(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """The to_excel subcommand writes an .xlsx workbook."""
+    """This function checks that the to_excel subcommand writes an .xlsx workbook."""
     out = tmp_path / "cli.xlsx"
     msg = fire.Fire(cli, command=["to_excel", str(out), "--freq", "monthly", "--wide"])
     assert out.exists()
@@ -192,7 +196,7 @@ def test_cli_excel_keeps_formulas_as_text(
     sheet: str,
     wide: bool,
 ) -> None:
-    """Every CLI Excel export stores text starting with ``=`` as text."""
+    """This function checks that every CLI Excel export stores text starting with ``=`` as text."""
     monkeypatch.setattr(cli._wb, method, lambda **_: formula_frame(wide))
     out = tmp_path / "cli.xlsx"
     args = [arg.format(out=out) for arg in command]
@@ -201,7 +205,7 @@ def test_cli_excel_keeps_formulas_as_text(
 
 
 def test_cli_get_prices_out_parquet(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """get_prices --out with a .parquet name writes a Parquet file."""
+    """This function checks that get_prices --out with a .parquet name writes a Parquet file."""
     out = tmp_path / "cli.parquet"
     fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--out", str(out)])
     assert out.exists()
@@ -209,7 +213,7 @@ def test_cli_get_prices_out_parquet(cli: cli_module._Cli, tmp_path: Path) -> Non
 
 
 def test_cli_get_prices_out_json(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """get_prices --out with a .json name writes JSON records."""
+    """This function checks that get_prices --out with a .json name writes JSON records."""
     out = tmp_path / "cli.json"
     fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--out", str(out)])
     assert out.exists()
@@ -219,7 +223,7 @@ def test_cli_get_prices_out_json(cli: cli_module._Cli, tmp_path: Path) -> None:
 def test_cli_out_defaults_to_outputs_folder(
     cli: cli_module._Cli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A bare output filename is written into the outputs/ folder."""
+    """This function checks that a bare output filename is written into the outputs/ folder."""
     monkeypatch.chdir(tmp_path)
     msg = fire.Fire(cli, command=["to_csv", "prices.csv", "--freq", "monthly"])
     assert (tmp_path / "outputs" / "prices.csv").exists()
@@ -229,7 +233,7 @@ def test_cli_out_defaults_to_outputs_folder(
 def test_cli_out_explicit_path_is_untouched(
     cli: cli_module._Cli, tmp_path: Path
 ) -> None:
-    """A path with a directory is written as given (no outputs/ folder)."""
+    """This function checks that a path with a directory is written as given (no outputs/ folder)."""
     out = tmp_path / "explicit.csv"
     fire.Fire(cli, command=["to_csv", str(out), "--freq", "monthly"])
     assert out.exists()
@@ -237,13 +241,13 @@ def test_cli_out_explicit_path_is_untouched(
 
 
 def test_cli_get_indices(cli: cli_module._Cli) -> None:
-    """The get_indices subcommand prints the index table."""
+    """This function checks that the get_indices subcommand prints the index table."""
     out = fire.Fire(cli, command=["get_indices", "--freq", "monthly"])
     assert "Energy" in out
 
 
 def test_cli_get_indices_out_csv(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """get_indices --out writes the indices to the chosen format."""
+    """This function checks that get_indices --out writes the indices to the chosen format."""
     out = tmp_path / "idx.csv"
     fire.Fire(cli, command=["get_indices", "--freq", "monthly", "--out", str(out)])
     assert out.exists()
@@ -251,13 +255,13 @@ def test_cli_get_indices_out_csv(cli: cli_module._Cli, tmp_path: Path) -> None:
 
 
 def test_cli_describe(cli: cli_module._Cli) -> None:
-    """The describe subcommand prints the definitions."""
+    """This function checks that the describe subcommand prints the definitions."""
     out = fire.Fire(cli, command=["describe", "--freq", "monthly"])
     assert "Crude oil" in out
 
 
 def test_cli_get_prices_change(cli: cli_module._Cli) -> None:
-    """get_prices --change mom prints percentage changes."""
+    """This function checks that get_prices --change mom prints percentage changes."""
     out = fire.Fire(
         cli,
         command=[
@@ -274,13 +278,13 @@ def test_cli_get_prices_change(cli: cli_module._Cli) -> None:
 
 
 def test_configure_logging_rejects_unknown_level() -> None:
-    """A misspelled level is a clear error, not a silent default."""
+    """This function checks that a misspelled level is a clear error, not a silent default."""
     with pytest.raises(ValueError, match="log_level must be one of"):
         cli_module._configure_logging("loud")
 
 
 def test_configure_logging_does_not_stack_handlers() -> None:
-    """Reconfiguring replaces the CLI handlers instead of adding more."""
+    """This function checks that reconfiguring replaces the CLI handlers instead of adding more."""
     cli_module._configure_logging("INFO")
     cli_module._configure_logging("DEBUG")
     log = logging.getLogger("worldbank_commodities")
@@ -292,7 +296,7 @@ def test_configure_logging_does_not_stack_handlers() -> None:
 def test_configure_logging_console_goes_to_stderr(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Console log lines go to stderr so stdout stays pipeable."""
+    """This function checks that console log lines go to stderr so stdout stays pipeable."""
     cli_module._configure_logging("INFO")
     logging.getLogger("worldbank_commodities").info("hello from the log")
     captured = capsys.readouterr()
@@ -301,12 +305,12 @@ def test_configure_logging_console_goes_to_stderr(
 
 
 def _raise_runtime_error(msg: str) -> None:
-    """Raise a ``RuntimeError`` (gives the log a real traceback)."""
+    """This function raises a ``RuntimeError`` (gives the log a real traceback)."""
     raise RuntimeError(msg)
 
 
 def test_log_file_tracebacks_have_no_color(tmp_path: Path) -> None:
-    """A traceback colored on the console is written to the file as plain text."""
+    """This function checks that a traceback colored on the console is written to the file as plain text."""
     log_file = tmp_path / "color.log"
     cli_module._configure_logging("DEBUG", str(log_file))
     log = logging.getLogger("worldbank_commodities")
@@ -322,7 +326,7 @@ def test_log_file_tracebacks_have_no_color(tmp_path: Path) -> None:
 
 
 def test_configure_logging_file_gets_debug(tmp_path: Path) -> None:
-    """The log file records DEBUG lines even when the console is quieter."""
+    """This function checks that the log file records DEBUG lines even when the console is quieter."""
     log_file = tmp_path / "run.log"
     cli_module._configure_logging("WARNING", str(log_file))
     logging.getLogger("worldbank_commodities").debug("detail for the file")
@@ -343,7 +347,7 @@ def test_cli_log_level_flag(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """--log-level works before or after the subcommand."""
+    """This function checks that --log-level works before or after the subcommand."""
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     out = fire.Fire(cli_module._Cli, command=command)
     assert "Crude oil, Brent" in out
@@ -355,7 +359,7 @@ def test_cli_log_level_flag(
 def test_cli_bare_log_file_goes_to_outputs(
     client: WorldBankCommodities, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A bare --log-file name is written under outputs/."""
+    """This function checks that a bare --log-file name is written under outputs/."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     fire.Fire(cli_module._Cli, command=["list_commodities", "--log-file", "run.log"])
@@ -366,7 +370,7 @@ def test_cli_bare_log_file_goes_to_outputs(
 def test_main_writes_traceback_to_log_file(
     client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """On an expected error the log file keeps the full traceback."""
+    """This function checks that on an expected error the log file keeps the full traceback."""
     log_file = tmp_path / "wb.log"
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     monkeypatch.setattr(
@@ -389,7 +393,7 @@ def test_main_writes_traceback_to_log_file(
 
 
 def test_cli_get_prices_tidy(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """``get-prices --tidy`` prints and writes the tidy shape."""
+    """This function checks that ``get-prices --tidy`` prints and writes the tidy shape."""
     text = fire.Fire(cli, command=["get_prices", "--freq", "monthly", "--tidy"])
     assert text.splitlines()[0].split() == TIDY_PRICE_COLUMNS
     out = tmp_path / "t.parquet"
@@ -398,7 +402,7 @@ def test_cli_get_prices_tidy(cli: cli_module._Cli, tmp_path: Path) -> None:
 
 
 def test_cli_to_parquet_and_indices_tidy(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """``to-parquet --tidy`` and ``get-indices --tidy`` use the tidy shape."""
+    """This function checks that ``to-parquet --tidy`` and ``get-indices --tidy`` use the tidy shape."""
     out = tmp_path / "t.parquet"
     fire.Fire(cli, command=["to-parquet", str(out), "--tidy"])
     assert list(pd.read_parquet(out).columns) == TIDY_PRICE_COLUMNS
@@ -407,7 +411,7 @@ def test_cli_to_parquet_and_indices_tidy(cli: cli_module._Cli, tmp_path: Path) -
 
 
 def test_cli_update_csv_tidy(cli: cli_module._Cli, tmp_path: Path) -> None:
-    """``update-csv --tidy`` keeps a tidy CSV; reruns add nothing."""
+    """This function checks that ``update-csv --tidy`` keeps a tidy CSV; reruns add nothing."""
     out = tmp_path / "t.csv"
     command = ["update-csv", str(out), "--tidy"]
     assert "5 new/revised rows" in fire.Fire(cli, command=command)
@@ -418,12 +422,12 @@ def test_cli_update_csv_tidy(cli: cli_module._Cli, tmp_path: Path) -> None:
 
 
 def test_bool_flags_cover_every_boolean_parameter() -> None:
-    """Every boolean CLI parameter is pinned by ``main``."""
+    """This function checks that every boolean CLI parameter is pinned by ``main``."""
     assert cli_module._bool_flags() == ["include_revisions", "tidy", "wide"]
 
 
 def test_bind_bool_flags_leaves_explicit_values_and_fire_flags_alone() -> None:
-    """Only bare boolean flags before ``--`` are rewritten."""
+    """This function checks that only bare boolean flags before ``--`` are rewritten."""
     argv = ["get-prices", "--wide", "--tidy=False", "--include-revisions", "--"]
     assert cli_module._bind_bool_flags([*argv, "--wide"]) == [
         "get-prices",
@@ -440,7 +444,7 @@ def test_main_bare_wide_does_not_swallow_freq(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """``get-prices --wide annual`` returns annual data, one column per series."""
+    """This function checks that ``get-prices --wide annual`` returns annual data, one column per series."""
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     argv = ["worldbank-commodities", "get-prices", "--wide", "annual"]
     monkeypatch.setattr(sys, "argv", argv)
@@ -454,7 +458,7 @@ def test_main_bare_wide_does_not_swallow_freq(
 def test_main_bare_wide_does_not_swallow_the_path(
     client: WorldBankCommodities, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """``to-csv --wide a.csv`` writes ``a.csv`` in the wide shape."""
+    """This function checks that ``to-csv --wide a.csv`` writes ``a.csv`` in the wide shape."""
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     out = tmp_path / "a.csv"
     monkeypatch.setattr(sys, "argv", ["wbc", "to-csv", "--wide", str(out)])
@@ -472,7 +476,7 @@ def test_main_bare_wide_does_not_swallow_the_path(
     ],
 )
 def test_names_arg_keeps_a_comma_name_whole(text: str, expected: object) -> None:
-    """A name with a comma stays one name; a bracketed list is still a list."""
+    """This function checks that a name with a comma stays one name; a bracketed list is still a list."""
     assert cli_module._names_arg(text) == expected
 
 
@@ -492,15 +496,15 @@ def test_main_keeps_comma_names_whole(
     command: list[str],
     arg: str,
 ) -> None:
-    """``--commodities "Coffee, Arabica"`` reaches the library as one name."""
+    """This function checks that ``--commodities "Coffee, Arabica"`` reaches the library as one name."""
     seen: dict[str, object] = {}
 
     class _Recorder:
-        """Fake client recording the name filter it is called with."""
+        """This class is a fake client recording the name filter it is called with."""
 
         @staticmethod
         def _record(*args: object, **kwargs: object) -> pd.DataFrame:
-            """Store the name filter and return an empty frame."""
+            """This method stores the name filter and returns an empty frame."""
             seen[arg] = kwargs[arg]
             return pd.DataFrame()
 
@@ -515,7 +519,7 @@ def test_main_keeps_comma_names_whole(
 
 
 def test_every_name_parameter_gets_the_parse_function() -> None:
-    """Every command taking ``commodities``/``indices`` keeps names whole."""
+    """This function checks that every command taking ``commodities``/``indices`` keeps names whole."""
     cli_module._keep_names_as_text()
     for name in ("get_prices", "to_csv", "update_csv", "new_observations"):
         named = fire.decorators.GetParseFns(getattr(cli_module._Cli, name))["named"]
@@ -531,7 +535,7 @@ def test_main_reports_io_network_and_type_errors_cleanly(
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
 ) -> None:
-    """A missing output dir, network failure or bad argument type exits 1 cleanly."""
+    """This function checks that a missing output dir, network failure or bad argument type exits 1 cleanly."""
     monkeypatch.setattr(cli_module, "WorldBankCommodities", lambda: client)
     missing = tmp_path / "no-such-dir" / "a.csv"
     monkeypatch.setattr(sys, "argv", ["wbc", "to-csv", str(missing)])
@@ -542,7 +546,7 @@ def test_main_reports_io_network_and_type_errors_cleanly(
     for error in (requests.ConnectionError("offline"), TypeError("bad type")):
 
         def _fail(*_args: object, _error: Exception = error, **_kw: object) -> None:
-            """Raise the error under test."""
+            """This function raises the error under test."""
             raise _error
 
         monkeypatch.setattr(client, "get_prices", _fail)

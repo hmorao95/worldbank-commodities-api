@@ -1,5 +1,5 @@
 """
-The Pink Sheet client: :class:`WorldBankCommodities`.
+This module holds the Pink Sheet client: :class:`WorldBankCommodities`.
 
 This module wraps the World Bank Commodity Markets ("Pink Sheet") datasets, which
 are published as Excel workbooks rather than a queryable API. The World Bank
@@ -41,39 +41,48 @@ Example:
     >>> wb.to_csv("commodities_monthly.csv", freq="monthly")
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io  # Wraps the downloaded workbook bytes as a file object for pandas.
-import logging  # Reports downloads and parsing progress.
-import random  # Jitters the retry backoff so clients do not retry in lockstep.
-import re  # Extracts workbook links and matches the "(unit)" header cells.
-import threading  # Lets threads share one request budget per host.
-import time  # Request timing and retry waits.
-from pathlib import Path  # Cross-platform filesystem paths for the CSVs.
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing.
-from urllib.parse import urlsplit  # Finds the host a request goes to.
-
-import pandas as pd  # The core tabular data type used throughout the module.
-import requests  # HTTP client for scraping the page and downloading workbooks.
-
-from worldbank_commodities.exceptions import RateLimitError
-from worldbank_commodities.frames import (
-    _as_polars,
-    _key_strings,
-    _name_mask,
-    _period_end,
-    _to_numeric,
-    _to_tidy,
+import io  # For wrapping the workbook bytes as a file for pandas
+import logging  # For the package logger that reports downloads and parsing
+import random  # For the jitter that spreads retry waits
+import re  # For finding workbook links and the "(unit)" header cells
+import threading  # For the locks that share one request budget per host
+import time  # For request timing and retry waits
+from pathlib import Path  # For the output file paths
+from typing import (
+    TYPE_CHECKING,  # For imports needed only by the type checker
+    Any,  # For the keyword arguments passed through
+    ClassVar,  # For the class-level sheet name tables
+    Literal,  # For the as_polars overload flags
+    overload,  # For the pandas or polars return overloads
 )
-from worldbank_commodities.models import Commodity, RateLimit
+from urllib.parse import urlsplit  # For finding the host a request goes to
+
+import pandas as pd  # For the price and index frames
+import requests  # For the HTTP session that scrapes and downloads
+
+from worldbank_commodities.exceptions import RateLimitError  # For refusing fast rates
+from worldbank_commodities.frames import (
+    _as_polars,  # For converting results to polars
+    _key_strings,  # For comparing the keys of fresh and stored rows
+    _name_mask,  # For filtering series by name
+    _period_end,  # For the inclusive end bound
+    _to_numeric,  # For coercing price cells to floats
+    _to_tidy,  # For the tidy output shape
+)
+from worldbank_commodities.models import (
+    Commodity,  # For the catalog entries
+    RateLimit,  # For the published request limit
+)
 
 if TYPE_CHECKING:
     # Imported only for type checking to keep the runtime import graph small;
     # ``Iterable`` is used purely in annotations.
-    from collections.abc import Iterable
+    from collections.abc import Iterable  # For the name filter type hints
 
     # polars is an optional extra, imported lazily at runtime (``_as_polars``).
-    import polars as pl
+    import polars as pl  # For the polars return type hints
 
 
 # Official Commodity Markets landing page. We scrape it for the current workbook
@@ -144,10 +153,10 @@ RATE_LIMIT = RateLimit(
 
 
 class _HostState:
-    """When the last request to one host was sent, shared by every client."""
+    """This class records when the last request to one host was sent, shared by every client."""
 
     def __init__(self) -> None:
-        """Start with no request recorded."""
+        """This method starts with no request recorded."""
         self.last: float | None = None
         self.lock = threading.Lock()
 
@@ -162,7 +171,7 @@ _HOSTS_LOCK = threading.Lock()
 
 def _throttle_sleep(seconds: float) -> None:
     """
-    Sleep for the throttle (a seam: tests record throttle waits separately).
+    This function sleeps for the throttle (a seam: tests record throttle waits separately).
 
     Args:
         seconds (float): How long to sleep.
@@ -172,7 +181,7 @@ def _throttle_sleep(seconds: float) -> None:
 
 class _Throttle:
     """
-    Keep requests to each host at least ``interval`` seconds apart.
+    This class keeps requests to each host at least ``interval`` seconds apart.
 
     :data:`RATE_LIMIT` is a hard ceiling: a caller's rate may only be slower,
     and ``None`` or ``0`` means the limit's own rate, so the throttle cannot be
@@ -182,7 +191,7 @@ class _Throttle:
 
     def __init__(self, requests_per_second: float | None, limit: RateLimit) -> None:
         """
-        Set the spacing.
+        This method sets the spacing.
 
         Args:
             requests_per_second (float | None): The caller's rate; ``None`` or
@@ -208,7 +217,7 @@ class _Throttle:
 
     def wait(self, url: str) -> None:
         """
-        Sleep just enough to keep the spacing to ``url``'s host, then record it.
+        This method sleeps just enough to keep the spacing to ``url``'s host, then records it.
 
         Args:
             url (str): The URL about to be requested.
@@ -236,7 +245,7 @@ _log.addHandler(logging.NullHandler())
 
 def _jitter() -> float:
     """
-    Return a random factor that spreads retry waits by plus or minus 20%.
+    This function returns a random factor that spreads retry waits by plus or minus 20%.
 
     Clients that failed together would otherwise retry together; the jitter
     breaks that up. Tests patch this to 1.0 to get exact waits.
@@ -249,7 +258,7 @@ def _jitter() -> float:
 
 def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> float:
     """
-    Return how long to wait before retrying after failed attempt ``attempt``.
+    This function returns how long to wait before retrying after failed attempt ``attempt``.
 
     A numeric ``Retry-After`` header on a 429 or 503 answer wins (HTTP-date
     values are not parsed and fall back to the backoff). Otherwise the wait is
@@ -278,7 +287,7 @@ def _retry_wait(attempt: int, status: int | None, retry_after: str | None) -> fl
 
 def _retry_after_too_long(status: int, retry_after: str | None) -> bool:
     """
-    Tell whether the server asks for a longer wait than the client honours.
+    This function tells whether the server asks for a longer wait than the client honours.
 
     Args:
         status (int): The HTTP status.
@@ -300,7 +309,7 @@ def _write_excel(
     frame: pd.DataFrame, path: str | Path, *, index: bool, sheet_name: str
 ) -> None:
     """
-    Write ``frame`` to one ``.xlsx`` sheet, keeping formula-like text as text.
+    This function writes ``frame`` to one ``.xlsx`` sheet, keeping formula-like text as text.
 
     The data comes from a third party, and openpyxl stores any string that
     starts with ``=`` as a formula, as does xlsxwriter, which pandas would pick
@@ -334,7 +343,7 @@ def _write_excel(
 
 class WorldBankCommodities:
     """
-    Client for downloading and parsing World Bank Pink Sheet price data.
+    This class is the client for downloading and parsing World Bank Pink Sheet price data.
 
     This class is the main entry point of the package. A single instance can
     discover the current workbook URLs, download the workbooks, parse them into
@@ -398,7 +407,7 @@ class WorldBankCommodities:
         requests_per_second: float | None = None,
     ) -> None:
         """
-        Initialise the client and its session.
+        This method initialises the client and its session.
 
         See the class docstring for a description of each argument. The
         constructor performs no network access; it only sets up the HTTP
@@ -444,7 +453,7 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     def _get(self, url: str) -> requests.Response:
         """
-        GET ``url``, retrying transient failures, and return the last response.
+        This method sends a GET to ``url``, retrying transient failures, and returns the last response.
 
         HTTP 429/500/502/503/504 and connection errors or timeouts are retried
         up to :attr:`max_retries` times (see :func:`_retry_wait` for the waits),
@@ -514,7 +523,7 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     def discover_urls(self, force: bool = False) -> dict[str, str]:
         """
-        Find the current monthly and annual workbook download URLs.
+        This method finds the current monthly and annual workbook download URLs.
 
         The URLs change every month, so instead of hardcoding them this method
         fetches the Commodity Markets landing page and extracts the ``.xlsx``
@@ -572,7 +581,7 @@ class WorldBankCommodities:
 
     def _resolve_url(self, freq: str) -> str:
         """
-        Return the workbook download URL backing a given frequency.
+        This method returns the workbook download URL backing a given frequency.
 
         Both annual variants (nominal and real) are stored in the same annual
         workbook, so this collapses any ``"annual*"`` frequency onto the single
@@ -600,7 +609,7 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     def _download_workbook(self, freq: str) -> bytes:
         """
-        Download the raw workbook bytes for a frequency.
+        This method downloads the raw workbook bytes for a frequency.
 
         Every call downloads the workbook; nothing is stored on disk.
 
@@ -625,7 +634,7 @@ class WorldBankCommodities:
     @staticmethod
     def _find_header_rows(raw: pd.DataFrame) -> tuple[int, int, int]:
         """
-        Locate the header rows within a raw, positionally-indexed worksheet.
+        This method locates the header rows within a raw, positionally-indexed worksheet.
 
         The workbooks begin with a variable number of title and description rows,
         so the header is not at a fixed position. The reliable anchor is the
@@ -666,7 +675,7 @@ class WorldBankCommodities:
     @staticmethod
     def _parse_period(series: pd.Series, freq: str) -> pd.Series:
         """
-        Convert the first-column period labels into period-start Timestamps.
+        This method converts the first-column period labels into period-start Timestamps.
 
         The label format depends on the frequency: monthly sheets use
         ``"1960M01"`` while annual sheets use a bare four-digit year. Both are
@@ -703,7 +712,7 @@ class WorldBankCommodities:
         self, freq: str, kind: str = "prices"
     ) -> tuple[pd.DataFrame, list[Commodity]]:
         """
-        Download, parse and memoise a price or index table for a frequency.
+        This method downloads, parses and memoises a price or index table for a frequency.
 
         This is the workhorse that ties the download, header detection and
         reshaping steps together, then keeps the result in memory so subsequent
@@ -766,7 +775,7 @@ class WorldBankCommodities:
     @staticmethod
     def _index_header(raw: pd.DataFrame) -> tuple[list[Commodity], list[int], int]:
         """
-        Parse the hierarchical header of an aggregate price-index sheet.
+        This method parses the hierarchical header of an aggregate price-index sheet.
 
         Index sheets have no units row; instead the index names sit in a
         "staircase" spread over several header rows (e.g. ``Total Index`` /
@@ -815,7 +824,7 @@ class WorldBankCommodities:
         names: pd.Series, units: pd.Series
     ) -> tuple[list[Commodity], list[int]]:
         """
-        Extract commodity metadata and the positions of the value columns.
+        This method extracts commodity metadata and the positions of the value columns.
 
         Walks the aligned name and unit header rows and records, for every column
         that actually carries a commodity name, a :class:`Commodity` and its
@@ -855,7 +864,7 @@ class WorldBankCommodities:
         freq: str,
     ) -> pd.DataFrame:
         """
-        Build the tidy long DataFrame from the parsed data block.
+        This method builds the tidy long DataFrame from the parsed data block.
 
         Selects the value columns, coerces their contents to numeric (mapping the
         World Bank's "not available" tokens to NaN), attaches the parsed dates,
@@ -923,7 +932,7 @@ class WorldBankCommodities:
     # ------------------------------------------------------------------ #
     def list_commodities(self, freq: str = "monthly") -> pd.DataFrame:
         """
-        List the commodities available for a frequency, with their units.
+        This method lists the commodities available for a frequency, with their units.
 
         Useful for discovering the exact commodity names accepted by the
         ``commodities`` filter of :meth:`get_prices`.
@@ -940,7 +949,7 @@ class WorldBankCommodities:
 
     def list_indices(self, freq: str = "monthly") -> pd.DataFrame:
         """
-        List the available aggregate price indices for a frequency.
+        This method lists the available aggregate price indices for a frequency.
 
         Args:
             freq (str): Which workbook to describe.
@@ -954,7 +963,7 @@ class WorldBankCommodities:
 
     def describe(self, freq: str = "monthly") -> pd.DataFrame:
         """
-        Return the World Bank series definitions from the Description sheet.
+        This method returns the World Bank series definitions from the Description sheet.
 
         The workbook's Description sheet is free-text prose grouped by category
         (Energy, Agriculture, ...), one definition per commodity. This parses it
@@ -1048,7 +1057,7 @@ class WorldBankCommodities:
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch commodity prices, optionally filtered by name and date range.
+        This method fetches commodity prices, optionally filtered by name and date range.
 
         Returns the full history for the chosen frequency by default, narrowed by
         any commodity and date filters supplied. The result is tidy (one row per
@@ -1161,7 +1170,7 @@ class WorldBankCommodities:
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the World Bank aggregate price indices (base 2010 = 100).
+        This method fetches the World Bank aggregate price indices (base 2010 = 100).
 
         These are the composite indices published alongside the prices: a Total
         Index and its Energy / Non-energy / Agriculture / Metals / Fertilizers /
@@ -1217,7 +1226,7 @@ class WorldBankCommodities:
         change: str | None,
     ) -> pd.DataFrame:
         """
-        Shared query engine behind :meth:`get_prices` and :meth:`get_indices`.
+        This method is the shared query engine behind :meth:`get_prices` and :meth:`get_indices`.
 
         Loads the long table for ``kind`` (``"prices"`` or ``"indices"``),
         applies the optional name filter, the percentage-change transform and the
@@ -1325,7 +1334,7 @@ class WorldBankCommodities:
         existing: pd.DataFrame | str | Path, value_col: str = "price"
     ) -> pd.DataFrame:
         """
-        Normalise an "already extracted" source into a validated long DataFrame.
+        This method normalises an "already extracted" source into a validated long DataFrame.
 
         The incremental helpers accept prior data either as an in-memory frame or
         as a path to a previously written CSV. This centralises reading, column
@@ -1382,7 +1391,7 @@ class WorldBankCommodities:
         value_col: str = "price",
     ) -> pd.DataFrame:
         """
-        Return the rows of ``fresh`` that are new (or revised) versus ``existing``.
+        This method returns the rows of ``fresh`` that are new (or revised) versus ``existing``.
 
         A fresh row is selected when its ``(commodity, date)`` key is absent from
         ``existing`` — a brand-new observation, or a commodity never extracted
@@ -1439,7 +1448,7 @@ class WorldBankCommodities:
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch only the observations missing from an already-extracted set.
+        This method fetches only the observations missing from an already-extracted set.
 
         Given what has already been pulled (an in-memory long DataFrame or a path
         to a long CSV), this fetches the latest data and returns only the rows not
@@ -1499,7 +1508,7 @@ class WorldBankCommodities:
         tidy: bool = False,
     ) -> pd.DataFrame:
         """
-        Incrementally update a long-format CSV with new and revised rows.
+        This method incrementally updates a long-format CSV with new and revised rows.
 
         On the first run (the file does not yet exist) this writes the full
         extract. On later runs it reads what was already saved, fetches the latest
@@ -1579,7 +1588,7 @@ class WorldBankCommodities:
 
     def to_csv(self, path: str | Path, **kwargs: Any) -> Path:
         """
-        Fetch prices and write them to a CSV file in one step.
+        This method fetches prices and writes them to a CSV file in one step.
 
         A thin convenience wrapper around :meth:`get_prices` that forwards its
         keyword arguments and persists the result.
@@ -1603,7 +1612,7 @@ class WorldBankCommodities:
 
     def to_excel(self, path: str | Path, **kwargs: Any) -> Path:
         """
-        Fetch prices and write them to an Excel (.xlsx) workbook in one step.
+        This method fetches prices and writes them to an Excel (.xlsx) workbook in one step.
 
         The Excel counterpart of :meth:`to_csv`: it forwards its keyword
         arguments to :meth:`get_prices` and writes the result to a single-sheet
@@ -1637,7 +1646,7 @@ class WorldBankCommodities:
 
     def to_parquet(self, path: str | Path, **kwargs: Any) -> Path:
         """
-        Fetch prices and write them to a Parquet file in one step.
+        This method fetches prices and writes them to a Parquet file in one step.
 
         The Parquet counterpart of :meth:`to_csv`, using the bundled ``pyarrow``
         engine. Handy for dropping extracts straight into a data pipeline.
@@ -1660,7 +1669,7 @@ class WorldBankCommodities:
 
     def to_json(self, path: str | Path, **kwargs: Any) -> Path:
         """
-        Fetch prices and write them to a JSON file in one step.
+        This method fetches prices and writes them to a JSON file in one step.
 
         Writes a list of record objects (one per row). For the wide layout the
         date index is reset into a ``date`` field first so it is not lost.

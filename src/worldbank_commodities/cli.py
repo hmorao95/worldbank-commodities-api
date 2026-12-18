@@ -1,5 +1,5 @@
 """
-Command-line interface: the ``worldbank-commodities`` console script.
+This module provides the command-line interface: the ``worldbank-commodities`` console script.
 
 A small :class:`_Cli` facade over
 :class:`~worldbank_commodities.client.WorldBankCommodities` that
@@ -13,17 +13,21 @@ Command line:
     worldbank-commodities update-csv prices.csv --freq monthly
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import inspect  # Finds the CLI's boolean and name parameters.
-import logging  # Configures the CLI log handlers.
-import sys  # Writes clean CLI error messages to stderr.
-from pathlib import Path  # Cross-platform filesystem paths for the CSVs.
+import inspect  # For finding the CLI's boolean and name parameters
+import logging  # For configuring the CLI log handlers
+import sys  # For writing clean CLI error messages to stderr
+from pathlib import Path  # For the output and log file paths
 
-import pandas as pd  # The core tabular data type used throughout the module.
-import requests  # HTTP client for scraping the page and downloading workbooks.
+import pandas as pd  # For the frames the commands print and write
+import requests  # For the network errors reported as clean messages
 
-from worldbank_commodities.client import WorldBankCommodities, _log, _write_excel
+from worldbank_commodities.client import (
+    WorldBankCommodities,  # For the client the commands call
+    _log,  # For the package logger the CLI configures
+    _write_excel,  # For Excel output with formula-like text kept as text
+)
 
 __all__ = ["cli", "main"]
 
@@ -41,7 +45,7 @@ _CLI_HANDLER_FLAG = "_worldbank_commodities_cli_handler"
 # ---------------------------------------------------------------------- #
 class _PlainFormatter(logging.Formatter):
     """
-    A file formatter that always renders tracebacks without color.
+    This class is a file formatter that always renders tracebacks without color.
 
     ``logging`` caches a record's formatted traceback in ``exc_text`` for the
     next handler. The colored console formatter (on Python 3.13+) renders it
@@ -51,7 +55,7 @@ class _PlainFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         """
-        Format a record, re-rendering any traceback as plain text.
+        This method formats a record, re-rendering any traceback as plain text.
 
         Args:
             record (logging.LogRecord): The record to format.
@@ -68,7 +72,7 @@ class _PlainFormatter(logging.Formatter):
 
 def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
     """
-    Attach the CLI's console (and optional file) handlers to the package logger.
+    This function attaches the CLI's console (and optional file) handlers to the package logger.
 
     Only the command line calls this; the library itself never configures
     logging. The console handler writes colored records to stderr, so stdout
@@ -87,7 +91,7 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
         ValueError: If ``level`` is not one of the accepted names.
     """
     # Imported lazily, like fire: only the CLI needs colored output.
-    import colorlog
+    import colorlog  # For the colored console log lines
 
     name = level.upper()
     if name not in _LOG_LEVELS:
@@ -135,7 +139,7 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
 
 def _as_text(value: object) -> str | None:
     """
-    Return a CLI date bound as text, leaving ``None`` alone.
+    This function returns a CLI date bound as text, leaving ``None`` alone.
 
     Python Fire converts number-like values, so ``--start 1990`` arrives as the
     int ``1990`` while ``--start 1990-01`` stays a string. The library parses
@@ -154,7 +158,7 @@ def _as_text(value: object) -> str | None:
 
 class _Cli:
     """
-    Command-line facade over :class:`WorldBankCommodities`.
+    This class is the command-line facade over :class:`WorldBankCommodities`.
 
     `python-fire <https://github.com/google/python-fire>`_ turns each method here
     into a subcommand and each parameter into a flag, so the CLI mirrors the
@@ -169,7 +173,7 @@ class _Cli:
 
     def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Set up CLI logging and a default :class:`WorldBankCommodities`.
+        This method sets up CLI logging and a default :class:`WorldBankCommodities`.
 
         Tests replace the ``_wb`` attribute with a network-mocked client.
 
@@ -185,7 +189,7 @@ class _Cli:
 
     def list_commodities(self, freq: str = "monthly") -> str:
         """
-        List the available commodities and their units as a printable table.
+        This method lists the available commodities and their units as a printable table.
 
         Args:
             freq (str): Which workbook to describe.
@@ -197,7 +201,7 @@ class _Cli:
 
     def list_indices(self, freq: str = "monthly") -> str:
         """
-        List the available aggregate price indices as a printable table.
+        This method lists the available aggregate price indices as a printable table.
 
         Args:
             freq (str): Which workbook to describe.
@@ -209,7 +213,7 @@ class _Cli:
 
     def describe(self, freq: str = "monthly") -> str:
         """
-        Print the World Bank series definitions from the Description sheet.
+        This method prints the World Bank series definitions from the Description sheet.
 
         Args:
             freq (str): Which workbook to read.
@@ -222,7 +226,7 @@ class _Cli:
     @staticmethod
     def _resolve_out(path: str) -> str:
         """
-        Route a bare filename into the ``outputs/`` folder.
+        This method routes a bare filename into the ``outputs/`` folder.
 
         A path with no directory part (e.g. ``prices.csv``) is written under
         ``outputs/`` (created if needed); a path that already has a directory,
@@ -244,7 +248,7 @@ class _Cli:
     @staticmethod
     def _write(frame: pd.DataFrame, out: str, wide: bool, sheet: str) -> None:
         """
-        Write a frame to ``out``, choosing the format from its extension.
+        This method writes a frame to ``out``, choosing the format from its extension.
 
         Args:
             frame (pd.DataFrame): The data to write.
@@ -284,7 +288,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch aggregate price indices and either print or write them.
+        This method fetches aggregate price indices and either prints or writes them.
 
         Args:
             freq (str): Data frequency.
@@ -328,7 +332,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch prices and either print them or write them to ``out``.
+        This method fetches prices and either prints them or writes them to ``out``.
 
         Args:
             freq (str): Data frequency.
@@ -395,7 +399,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Write prices to a CSV file and report where they went.
+        This method writes prices to a CSV file and reports where they went.
 
         Args:
             path (str): Destination CSV path.
@@ -437,7 +441,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Write prices to an Excel (.xlsx) workbook and report where they went.
+        This method writes prices to an Excel (.xlsx) workbook and reports where they went.
 
         Args:
             path (str): Destination ``.xlsx`` path.
@@ -479,7 +483,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Write prices to a Parquet file and report where they went.
+        This method writes prices to a Parquet file and reports where they went.
 
         Args:
             path (str): Destination ``.parquet`` path.
@@ -521,7 +525,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Write prices to a JSON file and report where they went.
+        This method writes prices to a JSON file and reports where they went.
 
         Args:
             path (str): Destination ``.json`` path.
@@ -561,7 +565,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Incrementally update a long-format CSV and report the row count.
+        This method incrementally updates a long-format CSV and reports the row count.
 
         Args:
             path (str): Long-format CSV to create or update.
@@ -598,7 +602,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Print the rows missing from an existing long-format CSV.
+        This method prints the rows missing from an existing long-format CSV.
 
         Args:
             existing (str): Path to the long CSV already held.
@@ -631,7 +635,7 @@ _NAME_ARGS = ("commodities", "indices")
 
 def _names_arg(text: str) -> object:
     """
-    Parse a ``--commodities``/``--indices`` value, keeping a single name intact.
+    This function parses a ``--commodities``/``--indices`` value, keeping a single name intact.
 
     Fire reads ``Coffee, Arabica`` as the tuple ``("Coffee", "Arabica")``, so a
     name with a comma would be split into two terms that match nothing. The
@@ -646,7 +650,7 @@ def _names_arg(text: str) -> object:
     Returns:
         object: The parsed list for a bracketed list, otherwise ``text``.
     """
-    from fire import parser
+    from fire import parser  # For Fire's own parsing of every other value
 
     if text.lstrip().startswith("["):
         return parser.DefaultParseValue(text)
@@ -655,14 +659,14 @@ def _names_arg(text: str) -> object:
 
 def _keep_names_as_text() -> None:
     """
-    Make the CLI keep series names that contain a comma in one piece.
+    This function makes the CLI keep series names that contain a comma in one piece.
 
     Registers :func:`_names_arg` with python-fire for every :class:`_Cli`
     command that takes a parameter in :data:`_NAME_ARGS`. Fire stores the
     setting on the method itself, so calling this again is harmless. :func:`main`
     calls it; tests that drive Fire directly call it too.
     """
-    from fire import decorators
+    from fire import decorators  # For attaching the name parse functions to commands
 
     for name, command in inspect.getmembers(_Cli, inspect.isfunction):
         if name.startswith("_"):
@@ -674,7 +678,7 @@ def _keep_names_as_text() -> None:
 
 def _bool_flags() -> list[str]:
     """
-    Return the name of every boolean parameter of the CLI.
+    This function returns the name of every boolean parameter of the CLI.
 
     Collected from the signatures of :class:`_Cli`'s constructor and commands,
     so a new boolean flag is covered without being listed by hand.
@@ -694,7 +698,7 @@ def _bool_flags() -> list[str]:
 
 def _bind_bool_flags(argv: list[str]) -> list[str]:
     """
-    Pin each bare boolean flag to ``True`` wherever it appears.
+    This function pins each bare boolean flag to ``True`` wherever it appears.
 
     Fire lets a bare ``--flag`` take the next word as its value, so
     ``get-prices --wide annual`` read ``annual`` as the value of ``--wide``
@@ -725,7 +729,7 @@ def _bind_bool_flags(argv: list[str]) -> list[str]:
 
 def main() -> None:
     """
-    Run the Fire-generated command-line interface.
+    This function runs the Fire-generated command-line interface.
 
     Every method of :class:`_Cli` becomes a subcommand and its parameters become
     flags, generated automatically by Fire — there is no hand-written argument
@@ -746,7 +750,7 @@ def main() -> None:
     """
     # Imported lazily so importing the library does not pull in Fire until the
     # CLI is actually invoked.
-    import fire
+    import fire  # For building the command line from the facade
 
     _keep_names_as_text()
     try:
@@ -775,7 +779,7 @@ def main() -> None:
 
 def cli() -> None:
     """
-    Run the ``worldbank-commodities`` console script (and ``python -m worldbank_commodities``).
+    This function runs the ``worldbank-commodities`` console script (and ``python -m worldbank_commodities``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``; this returns ``None``, so a successful command exits 0
